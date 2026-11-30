@@ -1,14 +1,15 @@
 # compose-guard
 
-> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to CIS Docker Benchmark & CWE rules with a 0–100 security score and CI severity gates.
+> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG012`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON reports, accepted-risk suppression, and a non-root GHCR container image.
 
 [![CI & Security](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![Container](https://img.shields.io/badge/GHCR-Non--Root_Image-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/dev-profectus/compose-guard/pkgs/container/compose-guard)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square)](LICENSE)
 
 ---
 
-## Security Rules (`CG001–CG008`)
+## Security Rules (`CG001–CG012`)
 
 | Rule | Severity | Check | Reference |
 | :--- | :--- | :--- | :--- |
@@ -20,32 +21,29 @@
 | **`CG006`** | `MEDIUM` | Ports published on all interfaces (`0.0.0.0`) instead of `127.0.0.1` | CIS Docker 5.13 |
 | **`CG007`** | `HIGH` | Potential hardcoded secret literal in `environment` | CWE-798 |
 | **`CG008`** | `LOW` | Mutable `:latest` or untagged image reference | CWE-1104 |
+| **`CG009`** | `MEDIUM` | Container root filesystem is writable (missing `read_only: true`) | CIS Docker 5.12 |
+| **`CG010`** | `LOW` | Missing memory limit (`mem_limit` / `deploy.resources.limits.memory`) | CIS Docker 5.10 |
+| **`CG011`** | `HIGH` | Container shares host `pid: host` or `ipc: host` namespace | CIS Docker 5.15 |
+| **`CG012`** | `LOW` | Missing container `healthcheck` | CIS Docker 5.26 |
 
 ---
 
 ## Quick Start
 
+### Python CLI
 ```bash
 pip install -e .
 
 # Scan a single file
 compose-guard path/to/docker-compose.yml
 
-# Scan a directory recursively with JSON output and CI gate
-compose-guard ./stacks --format json --fail-on high
+# Scan a directory, ignore accepted risks, and export SARIF 2.1.0 for GitHub Code Scanning
+compose-guard ./stacks --ignore CG002,CG009 --format sarif --fail-on high > results.sarif
 ```
 
-### Example Output
-
-```text
-=== docker-compose.yml ===
-Services: 1 | Score: 60/100 (Grade C) | Findings: 2
-  [CRITICAL] CG005 (portainer): Docker socket mounted read-write
-             Detail: Mounting /var/run/docker.sock writable grants root-equivalent host control.
-             Fix:    Mount the socket read-only (':ro') or use a restricted socket proxy. [CIS Docker Benchmark 5.31]
-  [HIGH    ] CG002 (agent): Container shares host network namespace
-             Detail: 'network_mode: host' exposes host interfaces and bypasses bridge isolation.
-             Fix:    Use an isolated bridge network and bind specific ports to 127.0.0.1. [CIS Docker Benchmark 5.9]
+### Docker (Non-Root Image from GHCR)
+```bash
+docker run --rm -v "$(pwd):/scan:ro" ghcr.io/dev-profectus/compose-guard:latest /scan/docker-compose.yml
 ```
 
 ---
