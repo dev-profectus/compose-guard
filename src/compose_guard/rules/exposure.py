@@ -8,6 +8,7 @@ from typing import Any
 from compose_guard.models import Finding, Severity
 from compose_guard.parser import normalize_environment
 
+WILDCARD_IPV4 = "0.0.0.0"  # nosec B104 - used for detection only, not socket binding
 SENSITIVE_ENV_RE = re.compile(
     r"(PASS(WORD|WD)?|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY|ACCESS[_-]?KEY)",
     re.IGNORECASE,
@@ -37,16 +38,15 @@ def _is_wildcard_port(port_entry: Any) -> str | None:
     if isinstance(port_entry, dict):
         host_ip = str(port_entry.get("host_ip", "")).strip()
         published = port_entry.get("published")
-        if published and host_ip in ("", "0.0.0.0", "::"):
-            return f"{host_ip or '0.0.0.0'}:{published}"
+        if published and host_ip in ("", WILDCARD_IPV4, "::"):
+            return f"{host_ip or WILDCARD_IPV4}:{published}"
         return None
 
     raw = str(port_entry).strip()
     parts = raw.split(":")
-    # "8080:80" binds to 0.0.0.0; "0.0.0.0:8080:80" explicitly binds all interfaces.
     if len(parts) == 2:
         return raw
-    if len(parts) == 3 and parts[0] in ("", "0.0.0.0"):
+    if len(parts) == 3 and parts[0] in ("", WILDCARD_IPV4):
         return raw
     if raw.startswith("[::]:"):
         return raw
@@ -66,8 +66,8 @@ def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 severity=Severity.CRITICAL,
                 service=service,
                 title="Docker socket mounted read-write",
-                detail="Mounting /var/run/docker.sock writable grants root-equivalent host control.",
-                remediation="Mount the socket read-only (':ro') or use a restricted socket proxy.",
+                detail="Mounting /var/run/docker.sock writable grants root-level host control.",
+                remediation="Mount the socket read-only (':ro') or use a socket proxy.",
                 reference="CIS Docker Benchmark 5.31",
             )
         )
@@ -84,7 +84,7 @@ def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                     service=service,
                     title="Port published on all network interfaces",
                     detail=f"Ports bound to all interfaces: {', '.join(wildcard_ports)}.",
-                    remediation="Bind internal services to '127.0.0.1:<port>:<port>' behind a proxy.",
+                    remediation="Bind internal ports to '127.0.0.1' behind a reverse proxy.",
                     reference="CIS Docker Benchmark 5.13",
                 )
             )
@@ -96,14 +96,15 @@ def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
         if SENSITIVE_ENV_RE.search(key) and val and not ENV_SUBSTITUTION_RE.match(val):
             hardcoded_keys.append(key)
     if hardcoded_keys:
+        keys_str = ", ".join(sorted(hardcoded_keys))
         findings.append(
             Finding(
                 rule_id="CG007",
                 severity=Severity.HIGH,
                 service=service,
                 title="Potential hardcoded secret in environment",
-                detail=f"Literal value found for sensitive keys: {', '.join(sorted(hardcoded_keys))}.",
-                remediation="Use 'env_file: .env' (chmod 600), Docker secrets, or '${VAR}' syntax.",
+                detail=f"Literal value found for sensitive keys: {keys_str}.",
+                remediation="Use 'env_file: .env' (chmod 600), secrets, or '${VAR}' syntax.",
                 reference="CWE-798",
             )
         )
@@ -123,7 +124,7 @@ def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                     service=service,
                     title="Image uses mutable ':latest' or untagged reference",
                     detail=f"Image '{image}' is not pinned to a specific version or digest.",
-                    remediation="Pin an explicit version tag (e.g. ':2.5.12') or '@sha256:...' digest.",
+                    remediation="Pin an explicit version tag (e.g. ':2.5.12') or digest.",
                     reference="CWE-1104",
                 )
             )

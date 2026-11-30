@@ -30,7 +30,7 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 severity=Severity.CRITICAL,
                 service=service,
                 title="Container runs in privileged mode",
-                detail="'privileged: true' disables container isolation and grants full host access.",
+                detail="'privileged: true' disables isolation and grants full host access.",
                 remediation="Remove 'privileged: true' and grant only minimal capabilities.",
                 reference="CIS Docker Benchmark 5.4",
             )
@@ -44,7 +44,7 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 severity=Severity.HIGH,
                 service=service,
                 title="Container shares host network namespace",
-                detail="'network_mode: host' exposes host interfaces and bypasses bridge isolation.",
+                detail="'network_mode: host' exposes host interfaces and bypasses isolation.",
                 remediation="Use an isolated bridge network and bind specific ports to 127.0.0.1.",
                 reference="CIS Docker Benchmark 5.9",
             )
@@ -61,7 +61,7 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 service=service,
                 title="Dangerous Linux capabilities added",
                 detail=f"Service adds high-risk capabilities: {', '.join(risky_caps)}.",
-                remediation="Drop all capabilities ('cap_drop: [ALL]') and add only what is needed.",
+                remediation="Use 'cap_drop: [ALL]' and add only strictly required caps.",
                 reference="CIS Docker Benchmark 5.3",
             )
         )
@@ -75,7 +75,7 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 severity=Severity.MEDIUM,
                 service=service,
                 title="Missing no-new-privileges security option",
-                detail="Processes inside the container could gain extra privileges via setuid/setgid.",
+                detail="Container processes could escalate privileges via setuid/setgid.",
                 remediation="Add 'security_opt: [no-new-privileges:true]' to the service.",
                 reference="CIS Docker Benchmark 5.25",
             )

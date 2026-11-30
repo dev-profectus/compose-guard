@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from compose_guard.models import Finding, ScanReport, SEVERITY_RANK
+from compose_guard.models import SEVERITY_RANK, Finding, ScanReport
 from compose_guard.parser import load_compose_file
 from compose_guard.rules.exposure import check_exposure_rules
 from compose_guard.rules.privilege import check_privilege_rules
