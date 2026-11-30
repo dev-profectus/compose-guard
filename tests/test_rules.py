@@ -132,3 +132,28 @@ services:
 
     report = scan_compose_file(compose)
     assert report.findings == []
+
+
+def test_cg007_ignores_boolean_flags_and_secret_file_paths(tmp_path: Path) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        """
+services:
+  vault:
+    image: vaultwarden/server:1.33.2
+    read_only: true
+    mem_limit: 256m
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - SHOW_PASSWORD_HINT=false
+      - POSTGRES_PASSWORD_FILE=/run/secrets/db_password
+      - TOKEN_AUTH_ENABLED=true
+    healthcheck:
+      test: ["CMD", "true"]
+""",
+        encoding="utf-8",
+    )
+
+    report = scan_compose_file(compose)
+    assert [f.rule_id for f in report.findings] == []

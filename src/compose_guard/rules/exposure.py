@@ -14,6 +14,11 @@ SENSITIVE_ENV_RE = re.compile(
     re.IGNORECASE,
 )
 ENV_SUBSTITUTION_RE = re.compile(r"^\$\{[^}]+\}$|^\$[A-Za-z_][A-Za-z0-9_]*$")
+NON_SECRET_ENV_SUFFIX_RE = re.compile(
+    r"_(FILE|PATH|HINT|ENABLED|ALLOWED|REQUIRED)$",
+    re.IGNORECASE,
+)
+BOOLEAN_LITERALS = frozenset({"true", "false", "yes", "no", "on", "off", "0", "1"})
 
 
 def _is_writable_docker_sock(vol: Any) -> bool:
@@ -93,7 +98,11 @@ def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
     env_map = normalize_environment(cfg.get("environment"))
     hardcoded_keys: list[str] = []
     for key, val in env_map.items():
-        if SENSITIVE_ENV_RE.search(key) and val and not ENV_SUBSTITUTION_RE.match(val):
+        if not val or ENV_SUBSTITUTION_RE.match(val):
+            continue
+        if NON_SECRET_ENV_SUFFIX_RE.search(key) or val.strip().lower() in BOOLEAN_LITERALS:
+            continue
+        if SENSITIVE_ENV_RE.search(key):
             hardcoded_keys.append(key)
     if hardcoded_keys:
         keys_str = ", ".join(sorted(hardcoded_keys))
