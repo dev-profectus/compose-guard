@@ -15,10 +15,14 @@ def test_cli_json_output_and_exit_code_on_hardened(tmp_path: Path, capsys) -> No
 services:
   web:
     image: caddy:2.9.1-alpine
+    read_only: true
+    mem_limit: 128m
     ports:
       - "127.0.0.1:8080:80"
     security_opt:
       - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "true"]
 """,
         encoding="utf-8",
     )
@@ -32,7 +36,7 @@ services:
     assert data["reports"][0]["grade"] == "A"
 
 
-def test_cli_fails_when_threshold_exceeded(tmp_path: Path, capsys) -> None:
+def test_cli_sarif_output_is_valid_2_1_0(tmp_path: Path, capsys) -> None:
     compose = tmp_path / "docker-compose.yml"
     compose.write_text(
         """
@@ -44,11 +48,39 @@ services:
         encoding="utf-8",
     )
 
-    rc = main([str(compose), "--fail-on", "high"])
+    rc = main([str(compose), "--format", "sarif", "--fail-on", "high"])
     captured = capsys.readouterr()
+    sarif = json.loads(captured.out)
 
     assert rc == 1
-    assert "CG001" in captured.out
+    assert sarif["version"] == "2.1.0"
+    rule_ids = {r["ruleId"] for r in sarif["runs"][0]["results"]}
+    assert "CG001" in rule_ids
+
+
+def test_cli_ignore_allows_passing_gate(tmp_path: Path, capsys) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        """
+services:
+  proxy:
+    image: caddy:2.9.1-alpine
+    network_mode: host
+    read_only: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "true"]
+""",
+        encoding="utf-8",
+    )
+
+    rc = main([str(compose), "--ignore", "CG002", "--fail-on", "high"])
+    captured = capsys.readouterr()
+
+    assert rc == 0
+    assert "100/100" in captured.out
 
 
 def test_cli_returns_2_on_missing_path(capsys) -> None:

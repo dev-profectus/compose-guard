@@ -1,4 +1,4 @@
-"""Unit tests for compose-guard security rules CG001-CG008."""
+"""Unit tests for compose-guard security rules CG001-CG012."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ services:
   app:
     image: nginx:1.27.3-alpine
     restart: unless-stopped
+    read_only: true
+    mem_limit: 256m
     ports:
       - "127.0.0.1:8080:80"
     security_opt:
@@ -22,6 +24,10 @@ services:
       APP_TOKEN: ${APP_TOKEN}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
+      interval: 30s
+      retries: 3
 """
 
 VULNERABLE_COMPOSE = """
@@ -30,6 +36,8 @@ services:
     image: nginx:latest
     privileged: true
     network_mode: host
+    pid: host
+    ipc: host
     cap_add:
       - SYS_ADMIN
     ports:
@@ -53,30 +61,50 @@ def test_hardened_compose_scores_100(tmp_path: Path) -> None:
     assert report.grade == "A"
 
 
-def test_vulnerable_compose_triggers_all_rules(tmp_path: Path) -> None:
+def test_vulnerable_compose_triggers_all_12_rules(tmp_path: Path) -> None:
     compose = tmp_path / "docker-compose.yml"
     compose.write_text(VULNERABLE_COMPOSE, encoding="utf-8")
 
     report = scan_compose_file(compose)
     rule_ids = {f.rule_id for f in report.findings}
 
-    assert rule_ids == {"CG001", "CG002", "CG003", "CG004", "CG005", "CG006", "CG007", "CG008"}
+    assert rule_ids == {f"CG{i:03d}" for i in range(1, 13)}
     assert report.score == 0
     assert report.grade == "F"
     assert report.has_at_least(Severity.CRITICAL)
 
 
-def test_env_list_substitution_is_allowed(tmp_path: Path) -> None:
+def test_ignore_rules_suppresses_accepted_risks(tmp_path: Path) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(VULNERABLE_COMPOSE, encoding="utf-8")
+
+    report = scan_compose_file(compose, ignore_rules={"CG001", "CG002", "CG011"})
+    rule_ids = {f.rule_id for f in report.findings}
+
+    assert "CG001" not in rule_ids
+    assert "CG002" not in rule_ids
+    assert "CG011" not in rule_ids
+    assert "CG005" in rule_ids
+
+
+def test_env_list_and_deploy_memory_limit_pass(tmp_path: Path) -> None:
     compose = tmp_path / "docker-compose.yml"
     compose.write_text(
         """
 services:
   api:
     image: python:3.13-slim
+    read_only: true
     security_opt:
       - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     environment:
       - API_SECRET=${API_SECRET}
+    healthcheck:
+      test: ["CMD", "python", "-c", "print(1)"]
 """,
         encoding="utf-8",
     )
@@ -92,8 +120,12 @@ def test_digest_pinned_image_passes_cg008(tmp_path: Path) -> None:
 services:
   worker:
     image: alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    read_only: true
+    mem_limit: 128m
     security_opt:
       - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "true"]
 """,
         encoding="utf-8",
     )
