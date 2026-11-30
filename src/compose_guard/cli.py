@@ -11,6 +11,7 @@ from compose_guard import __version__
 from compose_guard.models import ScanReport, Severity
 from compose_guard.parser import ComposeParseError
 from compose_guard.rules import scan_compose_file
+from compose_guard.sarif import reports_to_sarif
 
 
 def discover_compose_files(target: Path) -> list[Path]:
@@ -61,9 +62,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--format",
-        choices=("text", "json"),
+        choices=("text", "json", "sarif"),
         default="text",
-        help="Output format (default: text).",
+        help="Output format: text, json, or sarif (default: text).",
+    )
+    parser.add_argument(
+        "--ignore",
+        default="",
+        help="Comma-separated rule IDs to ignore for accepted risks (e.g. CG002,CG009).",
     )
     parser.add_argument(
         "--fail-on",
@@ -93,10 +99,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: No compose YAML files found under {args.target}", file=sys.stderr)
         return 2
 
+    ignore_rules = {r.strip().upper() for r in args.ignore.split(",") if r.strip()}
     reports: list[ScanReport] = []
     for file_path in files:
         try:
-            reports.append(scan_compose_file(file_path))
+            reports.append(scan_compose_file(file_path, ignore_rules=ignore_rules))
         except ComposeParseError as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
@@ -104,6 +111,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.format == "json":
         payload = {"reports": [r.to_dict() for r in reports]}
         print(json.dumps(payload, indent=2))
+    elif args.format == "sarif":
+        print(json.dumps(reports_to_sarif(reports), indent=2))
     else:
         print(format_text_report(reports))
 
