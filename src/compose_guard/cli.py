@@ -22,9 +22,7 @@ def discover_compose_files(target: Path) -> list[Path]:
         matches = sorted(
             p
             for p in target.rglob("*")
-            if p.is_file()
-            and p.suffix.lower() in (".yml", ".yaml")
-            and "compose" in p.name.lower()
+            if p.is_file() and p.suffix.lower() in (".yml", ".yaml") and "compose" in p.name.lower()
         )
         return matches
     raise FileNotFoundError(f"Path not found: {target}")
