@@ -1,0 +1,96 @@
+"""Runtime isolation, resource limit, and healthcheck rules (CG009-CG012)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from compose_guard.models import Finding, Severity
+
+
+def _has_memory_limit(cfg: dict[str, Any]) -> bool:
+    if cfg.get("mem_limit"):
+        return True
+    deploy = cfg.get("deploy")
+    if isinstance(deploy, dict):
+        resources = deploy.get("resources")
+        if isinstance(resources, dict):
+            limits = resources.get("limits")
+            if isinstance(limits, dict) and limits.get("memory"):
+                return True
+    return False
+
+
+def _has_healthcheck(cfg: dict[str, Any]) -> bool:
+    hc = cfg.get("healthcheck")
+    if not isinstance(hc, dict):
+        return False
+    return hc.get("disable") is not True
+
+
+def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
+    """Evaluate CG009-CG012 runtime hardening rules for a single service."""
+    findings: list[Finding] = []
+
+    # CG009: Writable root filesystem
+    if cfg.get("read_only") is not True:
+        findings.append(
+            Finding(
+                rule_id="CG009",
+                severity=Severity.MEDIUM,
+                service=service,
+                title="Container root filesystem is writable",
+                detail="Without 'read_only: true', compromised apps can modify binaries on disk.",
+                remediation="Set 'read_only: true' and use 'tmpfs' or named volumes for writes.",
+                reference="CIS Docker Benchmark 5.12",
+            )
+        )
+
+    # CG010: Missing memory limit
+    if not _has_memory_limit(cfg):
+        findings.append(
+            Finding(
+                rule_id="CG010",
+                severity=Severity.LOW,
+                service=service,
+                title="Missing container memory limit",
+                detail="Unbounded container memory can cause host-wide OOM denial of service.",
+                remediation="Set 'mem_limit' or 'deploy.resources.limits.memory' for the service.",
+                reference="CIS Docker Benchmark 5.10",
+            )
+        )
+
+    # CG011: Shared host PID or IPC namespace
+    shared_ns: list[str] = []
+    if str(cfg.get("pid", "")).strip().lower() == "host":
+        shared_ns.append("pid: host")
+    if str(cfg.get("ipc", "")).strip().lower() == "host":
+        shared_ns.append("ipc: host")
+    if shared_ns:
+        ns_str = ", ".join(shared_ns)
+        findings.append(
+            Finding(
+                rule_id="CG011",
+                severity=Severity.HIGH,
+                service=service,
+                title="Container shares host PID or IPC namespace",
+                detail=f"Dangerous namespace sharing enabled: {ns_str}.",
+                remediation="Remove 'pid: host' and 'ipc: host' to keep host processes isolated.",
+                reference="CIS Docker Benchmark 5.15",
+            )
+        )
+
+    # CG012: Missing container healthcheck
+    if not _has_healthcheck(cfg):
+        findings.append(
+            Finding(
+                rule_id="CG012",
+                severity=Severity.LOW,
+                service=service,
+                title="Missing container healthcheck",
+                detail="Without a healthcheck, orchestrators cannot detect wedged services.",
+                remediation="Define a 'healthcheck' block with 'test', 'interval', and 'retries'.",
+                reference="CIS Docker Benchmark 5.26",
+            )
+        )
+
+    return findings
