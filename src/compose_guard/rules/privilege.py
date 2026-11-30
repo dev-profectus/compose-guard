@@ -1,0 +1,84 @@
+"""Privilege escalation and container runtime hardening rules (CG001-CG004)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from compose_guard.models import Finding, Severity
+from compose_guard.parser import normalize_str_list
+
+DANGEROUS_CAPABILITIES: set[str] = {
+    "ALL",
+    "SYS_ADMIN",
+    "NET_ADMIN",
+    "SYS_PTRACE",
+    "SYS_MODULE",
+    "DAC_OVERRIDE",
+    "SYS_RAWIO",
+}
+
+
+def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
+    """Evaluate CG001-CG004 privilege and capability rules for a single service."""
+    findings: list[Finding] = []
+
+    # CG001: privileged: true
+    if cfg.get("privileged") is True:
+        findings.append(
+            Finding(
+                rule_id="CG001",
+                severity=Severity.CRITICAL,
+                service=service,
+                title="Container runs in privileged mode",
+                detail="'privileged: true' disables container isolation and grants full host access.",
+                remediation="Remove 'privileged: true' and grant only minimal capabilities.",
+                reference="CIS Docker Benchmark 5.4",
+            )
+        )
+
+    # CG002: network_mode: host
+    if str(cfg.get("network_mode", "")).strip().lower() == "host":
+        findings.append(
+            Finding(
+                rule_id="CG002",
+                severity=Severity.HIGH,
+                service=service,
+                title="Container shares host network namespace",
+                detail="'network_mode: host' exposes host interfaces and bypasses bridge isolation.",
+                remediation="Use an isolated bridge network and bind specific ports to 127.0.0.1.",
+                reference="CIS Docker Benchmark 5.9",
+            )
+        )
+
+    # CG003: dangerous Linux capabilities
+    caps = {c.strip().upper().removeprefix("CAP_") for c in normalize_str_list(cfg.get("cap_add"))}
+    risky_caps = sorted(caps & DANGEROUS_CAPABILITIES)
+    if risky_caps:
+        findings.append(
+            Finding(
+                rule_id="CG003",
+                severity=Severity.HIGH,
+                service=service,
+                title="Dangerous Linux capabilities added",
+                detail=f"Service adds high-risk capabilities: {', '.join(risky_caps)}.",
+                remediation="Drop all capabilities ('cap_drop: [ALL]') and add only what is needed.",
+                reference="CIS Docker Benchmark 5.3",
+            )
+        )
+
+    # CG004: missing no-new-privileges
+    sec_opts = [opt.strip().lower() for opt in normalize_str_list(cfg.get("security_opt"))]
+    if "no-new-privileges:true" not in sec_opts and "no-new-privileges=true" not in sec_opts:
+        findings.append(
+            Finding(
+                rule_id="CG004",
+                severity=Severity.MEDIUM,
+                service=service,
+                title="Missing no-new-privileges security option",
+                detail="Processes inside the container could gain extra privileges via setuid/setgid.",
+                remediation="Add 'security_opt: [no-new-privileges:true]' to the service.",
+                reference="CIS Docker Benchmark 5.25",
+            )
+        )
+
+    return findings
