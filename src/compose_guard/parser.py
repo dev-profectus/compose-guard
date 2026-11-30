@@ -29,10 +29,7 @@ def load_compose_file(path: Path) -> dict[str, dict[str, Any]]:
     if not isinstance(services, dict):
         raise ComposeParseError(f"{path} has a non-mapping 'services' section.")
 
-    return {
-        str(name): (cfg if isinstance(cfg, dict) else {})
-        for name, cfg in services.items()
-    }
+    return {str(name): (cfg if isinstance(cfg, dict) else {}) for name, cfg in services.items()}
 
 
 def normalize_environment(raw_env: Any) -> dict[str, str]:
