@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from compose_guard import __version__
+from compose_guard.config import GuardConfig, discover_config, load_config
 from compose_guard.models import ScanReport, Severity
 from compose_guard.parser import ComposeParseError
 from compose_guard.rules import scan_compose_file
@@ -22,7 +23,10 @@ def discover_compose_files(target: Path) -> list[Path]:
         matches = sorted(
             p
             for p in target.rglob("*")
-            if p.is_file() and p.suffix.lower() in (".yml", ".yaml") and "compose" in p.name.lower()
+            if p.is_file()
+            and p.suffix.lower() in (".yml", ".yaml")
+            and "compose" in p.name.lower()
+            and not p.name.startswith(".compose-guard")
         )
         return matches
     raise FileNotFoundError(f"Path not found: {target}")
@@ -88,15 +92,27 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output format: text, json, sarif, or markdown (default: text).",
     )
     parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Optional path to .compose-guard.yml policy file.",
+    )
+    parser.add_argument(
         "--ignore",
         default="",
-        help="Comma-separated rule IDs to ignore for accepted risks (e.g. CG002,CG009).",
+        help="Comma-separated rule IDs to ignore globally (e.g. CG002,CG009).",
     )
     parser.add_argument(
         "--fail-on",
         choices=("low", "medium", "high", "critical", "none"),
-        default="high",
+        default=None,
         help="Exit with code 1 if any finding meets or exceeds this severity (default: high).",
+    )
+    parser.add_argument(
+        "--min-score",
+        type=int,
+        default=None,
+        help="Exit with code 1 if any scanned file scores below this threshold (0-100).",
     )
     parser.add_argument(
         "--version",
@@ -120,11 +136,29 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: No compose YAML files found under {args.target}", file=sys.stderr)
         return 2
 
-    ignore_rules = {r.strip().upper() for r in args.ignore.split(",") if r.strip()}
+    cfg = GuardConfig()
+    cfg_path = discover_config(args.target, args.config)
+    if cfg_path is not None:
+        if not cfg_path.is_file():
+            print(f"Error: Config file not found: {cfg_path}", file=sys.stderr)
+            return 2
+        cfg = load_config(cfg_path)
+
+    cli_ignored = {r.strip().upper() for r in args.ignore.split(",") if r.strip()}
+    ignore_rules = cfg.ignore | cli_ignored
+    fail_on = args.fail_on or cfg.fail_on or "high"
+    min_score = args.min_score if args.min_score is not None else cfg.min_score
+
     reports: list[ScanReport] = []
     for file_path in files:
         try:
-            reports.append(scan_compose_file(file_path, ignore_rules=ignore_rules))
+            reports.append(
+                scan_compose_file(
+                    file_path,
+                    ignore_rules=ignore_rules,
+                    ignore_services=cfg.ignore_services,
+                )
+            )
         except ComposeParseError as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
@@ -139,10 +173,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(format_text_report(reports))
 
-    if args.fail_on != "none":
-        threshold = Severity(args.fail_on.upper())
+    if fail_on != "none":
+        threshold = Severity(fail_on.upper())
         if any(r.has_at_least(threshold) for r in reports):
             return 1
+
+    if min_score is not None and any(r.score < min_score for r in reports):
+        return 1
 
     return 0
 

@@ -108,3 +108,39 @@ services:
     assert rc == 0
     assert "## compose-guard Security Report" in captured.out
     assert "| `CRITICAL` | `CG001` |" in captured.out
+
+
+def test_cli_config_file_per_service_ignore_and_min_score(tmp_path: Path, capsys) -> None:
+    (tmp_path / ".compose-guard.yml").write_text(
+        """
+ignore_services:
+  caddy:
+    - CG002
+min_score: 95
+fail_on: critical
+""",
+        encoding="utf-8",
+    )
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        """
+services:
+  caddy:
+    image: caddy:2.9.1-alpine
+    network_mode: host
+    read_only: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "true"]
+""",
+        encoding="utf-8",
+    )
+    rc = main([str(tmp_path)])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "100/100" in captured.out
+
+    rc_fail = main([str(compose), "--min-score", "101"])
+    assert rc_fail == 1
