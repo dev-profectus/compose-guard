@@ -81,4 +81,29 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
             )
         )
 
+    # CG014: unconfined seccomp or AppArmor profile
+    unconfined = [
+        opt
+        for opt in sec_opts
+        if opt
+        in (
+            "seccomp:unconfined",
+            "seccomp=unconfined",
+            "apparmor:unconfined",
+            "apparmor=unconfined",
+        )
+    ]
+    if unconfined:
+        findings.append(
+            Finding(
+                rule_id="CG014",
+                severity=Severity.HIGH,
+                service=service,
+                title="Seccomp or AppArmor confinement disabled",
+                detail=f"Service disables kernel confinement: {', '.join(unconfined)}.",
+                remediation="Remove ':unconfined' and use default or custom seccomp profiles.",
+                reference="CIS Docker Benchmark 5.21",
+            )
+        )
+
     return findings
