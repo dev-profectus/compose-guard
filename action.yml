@@ -1,0 +1,54 @@
+name: "compose-guard"
+description: "Static security analyzer and CIS/CWE hardening linter for docker-compose.yml files."
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  target:
+    description: "Compose file or directory to scan"
+    required: false
+    default: "."
+  format:
+    description: "Output format (text, json, sarif, markdown)"
+    required: false
+    default: "markdown"
+  ignore:
+    description: "Comma-separated global rule IDs to ignore"
+    required: false
+    default: ""
+  fail-on:
+    description: "Minimum severity to fail CI (low, medium, high, critical, none)"
+    required: false
+    default: "high"
+  min-score:
+    description: "Optional minimum 0-100 security score"
+    required: false
+    default: ""
+  step-summary:
+    description: "Write markdown report to GitHub Job Summary"
+    required: false
+    default: "true"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run compose-guard container
+      shell: bash
+      run: |
+        ARGS=("/scan/${{ inputs.target }}" "--format" "${{ inputs.format }}" "--fail-on" "${{ inputs.fail-on }}")
+        if [ -n "${{ inputs.ignore }}" ]; then
+          ARGS+=("--ignore" "${{ inputs.ignore }}")
+        fi
+        if [ -n "${{ inputs.min-score }}" ]; then
+          ARGS+=("--min-score" "${{ inputs.min-score }}")
+        fi
+        set +e
+        OUTPUT=$(docker run --rm -v "${{ github.workspace }}:/scan:ro" ghcr.io/dev-profectus/compose-guard:1.0.0 "${ARGS[@]}")
+        RC=$?
+        set -e
+        echo "$OUTPUT"
+        if [ "${{ inputs.step-summary }}" = "true" ] && [ "${{ inputs.format }}" = "markdown" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          echo "$OUTPUT" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit "$RC"

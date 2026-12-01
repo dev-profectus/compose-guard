@@ -1,0 +1,7 @@
+- id: compose-guard
+  name: compose-guard (Docker Compose Security Linter)
+  description: Audit docker-compose YAML files against CIS Docker Benchmark & CWE rules (CG001-CG015).
+  entry: compose-guard
+  language: python
+  files: (?i).*compose.*\.(ya?ml)$
+  args: ["--fail-on", "high"]
