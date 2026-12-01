@@ -19,6 +19,30 @@ NON_SECRET_ENV_SUFFIX_RE = re.compile(
     re.IGNORECASE,
 )
 BOOLEAN_LITERALS = frozenset({"true", "false", "yes", "no", "on", "off", "0", "1"})
+SENSITIVE_HOST_PATHS = frozenset({"/", "/etc", "/proc", "/sys", "/root", "/boot", "/dev"})
+
+
+def _writable_sensitive_host_mount(vol: Any) -> str | None:
+    if isinstance(vol, str):
+        parts = vol.split(":")
+        if len(parts) < 2:
+            return None
+        raw_src = parts[0].strip()
+        if not raw_src.startswith("/"):
+            return None
+        src = raw_src.rstrip("/") or "/"
+        mode = parts[2].lower() if len(parts) >= 3 else "rw"
+        if src in SENSITIVE_HOST_PATHS and "ro" not in mode.split(","):
+            return src
+        return None
+    if isinstance(vol, dict):
+        raw_src = str(vol.get("source", "")).strip()
+        if not raw_src.startswith("/"):
+            return None
+        src = raw_src.rstrip("/") or "/"
+        if src in SENSITIVE_HOST_PATHS and not bool(vol.get("read_only", False)):
+            return src
+    return None
 
 
 def _is_writable_docker_sock(vol: Any) -> bool:
@@ -117,6 +141,24 @@ def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 reference="CWE-798",
             )
         )
+
+    # CG013: sensitive host directories mounted read-write
+    if isinstance(volumes, list):
+        bad_mounts = sorted(
+            {m for v in volumes if (m := _writable_sensitive_host_mount(v)) is not None}
+        )
+        if bad_mounts:
+            findings.append(
+                Finding(
+                    rule_id="CG013",
+                    severity=Severity.CRITICAL,
+                    service=service,
+                    title="Sensitive host directory mounted read-write",
+                    detail=f"Writable sensitive host paths mounted: {', '.join(bad_mounts)}.",
+                    remediation="Mount host directories read-only (':ro') or narrow scope.",
+                    reference="CIS Docker Benchmark 5.5",
+                )
+            )
 
     # CG008: mutable :latest or unpinned image tag
     image = str(cfg.get("image", "")).strip()

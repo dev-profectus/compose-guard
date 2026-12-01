@@ -157,3 +157,47 @@ services:
 
     report = scan_compose_file(compose)
     assert [f.rule_id for f in report.findings] == []
+
+
+def test_cg013_flags_writable_sensitive_host_mounts(tmp_path: Path) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        """
+services:
+  bad:
+    image: alpine:3.21
+    read_only: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /etc:/host-etc
+      - /proc:/host-proc:ro
+    healthcheck:
+      test: ["CMD", "true"]
+""",
+        encoding="utf-8",
+    )
+    report = scan_compose_file(compose)
+    assert [f.rule_id for f in report.findings] == ["CG013"]
+
+
+def test_cg014_flags_unconfined_seccomp_or_apparmor(tmp_path: Path) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        """
+services:
+  bad:
+    image: alpine:3.21
+    read_only: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:unconfined
+    healthcheck:
+      test: ["CMD", "true"]
+""",
+        encoding="utf-8",
+    )
+    report = scan_compose_file(compose)
+    assert [f.rule_id for f in report.findings] == ["CG014"]
