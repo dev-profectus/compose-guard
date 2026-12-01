@@ -1,6 +1,6 @@
 # compose-guard
 
-> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG012`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON reports, accepted-risk suppression, and a non-root GHCR container image.
+> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG014`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON reports, accepted-risk suppression, and a non-root GHCR container image.
 
 [![CI & Security](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -9,7 +9,7 @@
 
 ---
 
-## Security Rules (`CG001–CG012`)
+## Security Rules (`CG001–CG014`)
 
 | Rule | Severity | Check | Reference |
 | :--- | :--- | :--- | :--- |
@@ -25,6 +25,8 @@
 | **`CG010`** | `LOW` | Missing memory limit (`mem_limit` / `deploy.resources.limits.memory`) | CIS Docker 5.10 |
 | **`CG011`** | `HIGH` | Container shares host `pid: host` or `ipc: host` namespace | CIS Docker 5.15 |
 | **`CG012`** | `LOW` | Missing container `healthcheck` | CIS Docker 5.26 |
+| **`CG013`** | `CRITICAL` | Sensitive host directory (`/`, `/etc`, `/proc`, `/sys`, `/root`) mounted read-write | CIS Docker 5.5 |
+| **`CG014`** | `HIGH` | Seccomp or AppArmor kernel confinement disabled (`:unconfined`) | CIS Docker 5.21 |
 
 ---
 
