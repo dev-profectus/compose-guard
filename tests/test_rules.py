@@ -201,3 +201,56 @@ services:
     )
     report = scan_compose_file(compose)
     assert [f.rule_id for f in report.findings] == ["CG014"]
+
+
+def test_cg015_flags_explicit_root_user(tmp_path: Path) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        """
+services:
+  rooty:
+    image: alpine:3.21
+    user: "0:0"
+    read_only: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "true"]
+""",
+        encoding="utf-8",
+    )
+    report = scan_compose_file(compose)
+    assert [f.rule_id for f in report.findings] == ["CG015"]
+
+
+def test_per_service_ignore_only_suppresses_target_service(tmp_path: Path) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        """
+services:
+  caddy:
+    image: caddy:2.9.1-alpine
+    network_mode: host
+    read_only: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "true"]
+  app:
+    image: alpine:3.21
+    network_mode: host
+    read_only: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "true"]
+""",
+        encoding="utf-8",
+    )
+    report = scan_compose_file(compose, ignore_services={"caddy": {"CG002"}})
+    assert len(report.findings) == 1
+    assert report.findings[0].service == "app"
+    assert report.findings[0].rule_id == "CG002"

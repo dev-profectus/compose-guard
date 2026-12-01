@@ -106,4 +106,21 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
             )
         )
 
+    # CG015: explicit root user override (user: root / 0 / 0:0)
+    raw_user = str(cfg.get("user", "")).strip().lower()
+    if raw_user:
+        uid_part = raw_user.split(":", 1)[0].strip()
+        if uid_part in ("0", "root"):
+            findings.append(
+                Finding(
+                    rule_id="CG015",
+                    severity=Severity.HIGH,
+                    service=service,
+                    title="Container explicitly configured to run as root",
+                    detail=f"Service sets 'user: {cfg.get('user')}', overriding non-root defaults.",
+                    remediation="Run with a non-root UID/GID (e.g. '10001:10001').",
+                    reference="CIS Docker Benchmark 4.1",
+                )
+            )
+
     return findings
