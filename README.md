@@ -1,6 +1,6 @@
 # compose-guard
 
-> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG014`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON reports, accepted-risk suppression, and a non-root GHCR container image.
+> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG015`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON reports, accepted-risk suppression, and a non-root GHCR container image.
 
 [![CI & Security](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -9,7 +9,7 @@
 
 ---
 
-## Security Rules (`CG001–CG014`)
+## Security Rules (`CG001–CG015`)
 
 | Rule | Severity | Check | Reference |
 | :--- | :--- | :--- | :--- |
@@ -27,6 +27,7 @@
 | **`CG012`** | `LOW` | Missing container `healthcheck` | CIS Docker 5.26 |
 | **`CG013`** | `CRITICAL` | Sensitive host directory (`/`, `/etc`, `/proc`, `/sys`, `/root`) mounted read-write | CIS Docker 5.5 |
 | **`CG014`** | `HIGH` | Seccomp or AppArmor kernel confinement disabled (`:unconfined`) | CIS Docker 5.21 |
+| **`CG015`** | `HIGH` | Container explicitly configured to run as `root` (`user: 0` / `root`) | CIS Docker 4.1 |
 
 ---
 
@@ -46,6 +47,27 @@ compose-guard ./stacks --ignore CG002,CG009 --format sarif --fail-on high > resu
 ### Docker (Non-Root Image from GHCR)
 ```bash
 docker run --rm -v "$(pwd):/scan:ro" ghcr.io/dev-profectus/compose-guard:latest /scan/docker-compose.yml
+```
+
+---
+
+### Declarative Policy (`.compose-guard.yml`)
+```yaml
+ignore_services:
+  caddy:
+    - CG002
+fail_on: high
+min_score: 85
+```
+
+### Reusable GitHub Action
+```yaml
+- uses: dev-profectus/compose-guard@v1.0.0
+  with:
+    target: scripts
+    format: markdown
+    fail-on: high
+    min-score: 85
 ```
 
 ---
