@@ -48,6 +48,28 @@ def format_text_report(reports: list[ScanReport]) -> str:
     return "\n".join(lines).rstrip()
 
 
+def format_markdown_report(reports: list[ScanReport]) -> str:
+    """Render GitHub-Flavored Markdown tables for PR comments and Job Summaries."""
+    lines: list[str] = ["## compose-guard Security Report", ""]
+    for report in reports:
+        lines.append(
+            f"### `{report.target}` — Score **{report.score}/100** (Grade **{report.grade}**)"
+        )
+        lines.append("")
+        if not report.findings:
+            lines.append("No security issues detected.")
+            lines.append("")
+            continue
+        lines.append("| Severity | Rule | Service | Finding | Reference |")
+        lines.append("| :--- | :--- | :--- | :--- | :--- |")
+        for f in report.findings:
+            lines.append(
+                f"| `{f.severity.value}` | `{f.rule_id}` | `{f.service}` | {f.title} | {f.reference} |"
+            )
+        lines.append("")
+    return "\n".join(lines).rstrip()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compose-guard",
@@ -60,9 +82,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--format",
-        choices=("text", "json", "sarif"),
+        choices=("text", "json", "sarif", "markdown"),
         default="text",
-        help="Output format: text, json, or sarif (default: text).",
+        help="Output format: text, json, sarif, or markdown (default: text).",
     )
     parser.add_argument(
         "--ignore",
@@ -111,6 +133,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, indent=2))
     elif args.format == "sarif":
         print(json.dumps(reports_to_sarif(reports), indent=2))
+    elif args.format == "markdown":
+        print(format_markdown_report(reports))
     else:
         print(format_text_report(reports))
 
