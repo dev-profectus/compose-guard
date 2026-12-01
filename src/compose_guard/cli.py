@@ -64,7 +64,8 @@ def format_markdown_report(reports: list[ScanReport]) -> str:
         lines.append("| :--- | :--- | :--- | :--- | :--- |")
         for f in report.findings:
             lines.append(
-                (f"| {f.severity.value} | {f.rule_id} | {f.service} | {f.title} | {f.reference} |")
+                f"| `{f.severity.value}` | `{f.rule_id}` | `{f.service}` | "
+                f"{f.title} | {f.reference} |"
             )
         lines.append("")
     return "\n".join(lines).rstrip()
