@@ -89,3 +89,22 @@ def test_cli_returns_2_on_missing_path(capsys) -> None:
 
     assert rc == 2
     assert "Error:" in captured.err
+
+
+def test_cli_markdown_output(tmp_path: Path, capsys) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        """
+services:
+  bad:
+    image: nginx:1.27
+    privileged: true
+""",
+        encoding="utf-8",
+    )
+    rc = main([str(compose), "--format", "markdown", "--fail-on", "none"])
+    captured = capsys.readouterr()
+
+    assert rc == 0
+    assert "## compose-guard Security Report" in captured.out
+    assert "| `CRITICAL` | `CG001` |" in captured.out
