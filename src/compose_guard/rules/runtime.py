@@ -6,7 +6,6 @@ from typing import Any
 
 from compose_guard.models import Finding, Severity
 
-
 DANGEROUS_DEVICE_PREFIXES: tuple[str, ...] = (
     "/dev/mem",
     "/dev/kmem",
