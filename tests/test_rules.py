@@ -254,3 +254,24 @@ services:
     assert len(report.findings) == 1
     assert report.findings[0].service == "app"
     assert report.findings[0].rule_id == "CG002"
+
+def test_cg016_flags_shared_uts_cgroup_or_user_namespace(tmp_path: Path) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        """
+services:
+  leaky:
+    image: alpine:3.21
+    uts: host
+    cgroup: host
+    read_only: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "true"]
+""",
+        encoding="utf-8",
+    )
+    report = scan_compose_file(compose)
+    assert [f.rule_id for f in report.findings] == ["CG016"]

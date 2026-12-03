@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Added **CG016** rule flagging shared host uts, cgroup, and userns_mode namespaces (CIS Docker 5.16).
+- Added --list-rules CLI flag (text and JSON) to inspect all active security rules.
+
 ## v1.0.0 (2026-12-01)
 - Added **CG015** rule flagging explicit root user overrides (`user: root` / `0:0`, CIS Docker 4.1).
 - Added `.compose-guard.yml` declarative configuration with **per-service rule ignores** (`ignore_services`) and **`--min-score`** CI gate.

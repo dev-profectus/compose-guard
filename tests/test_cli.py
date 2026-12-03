@@ -144,3 +144,14 @@ services:
 
     rc_fail = main([str(compose), "--min-score", "101"])
     assert rc_fail == 1
+
+def test_cli_list_rules_text_and_json(capsys) -> None:
+    rc_txt = main(["--list-rules"])
+    out_txt = capsys.readouterr().out
+    assert rc_txt == 0
+    assert "CG016" in out_txt
+
+    rc_json = main(["--list-rules", "--format", "json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert rc_json == 0
+    assert len(payload["rules"]) == 16
