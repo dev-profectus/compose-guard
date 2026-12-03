@@ -275,3 +275,25 @@ services:
     )
     report = scan_compose_file(compose)
     assert [f.rule_id for f in report.findings] == ["CG016"]
+
+def test_cg017_flags_dangerous_host_device_passthrough(tmp_path: Path) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        """
+services:
+  rawdisk:
+    image: alpine:3.21
+    devices:
+      - /dev/sda:/dev/sda
+      - /dev/mem:/dev/mem
+    read_only: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "true"]
+""",
+        encoding="utf-8",
+    )
+    report = scan_compose_file(compose)
+    assert [f.rule_id for f in report.findings] == ["CG017"]
