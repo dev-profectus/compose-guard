@@ -11,7 +11,7 @@ from compose_guard import __version__
 from compose_guard.config import GuardConfig, discover_config, load_config
 from compose_guard.models import ScanReport, Severity
 from compose_guard.parser import ComposeParseError
-from compose_guard.rules import scan_compose_file
+from compose_guard.rules import RULE_CATALOG, scan_compose_file
 from compose_guard.sarif import reports_to_sarif
 
 
@@ -82,8 +82,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "target",
+        nargs="?",
         type=Path,
+        default=None,
         help="Path to a docker-compose.yml file or directory to scan recursively.",
+    )
+    parser.add_argument(
+        "--list-rules",
+        action="store_true",
+        help="List all active CIS/CWE security rules and exit.",
     )
     parser.add_argument(
         "--format",
@@ -125,6 +132,21 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.list_rules:
+        if args.format == "json":
+            print(json.dumps({"rules": list(RULE_CATALOG)}, indent=2))
+        else:
+            for rule in RULE_CATALOG:
+                print(
+                    f"{rule['id']} [{rule['severity']:<8}] "
+                    f"{rule['title']} ({rule['reference']})"
+                )
+        return 0
+
+    if args.target is None:
+        print("Error: target path is required unless --list-rules is set.", file=sys.stderr)
+        return 2
 
     try:
         files = discover_compose_files(args.target)

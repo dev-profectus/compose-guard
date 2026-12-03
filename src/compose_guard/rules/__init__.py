@@ -10,6 +10,25 @@ from compose_guard.rules.exposure import check_exposure_rules
 from compose_guard.rules.privilege import check_privilege_rules
 from compose_guard.rules.runtime import check_runtime_rules
 
+RULE_CATALOG: tuple[dict[str, str], ...] = (
+    {"id": "CG001", "severity": "CRITICAL", "title": "Privileged container mode", "reference": "CIS 5.4"},
+    {"id": "CG002", "severity": "HIGH", "title": "Host network namespace", "reference": "CIS 5.9"},
+    {"id": "CG003", "severity": "HIGH", "title": "Dangerous Linux capabilities", "reference": "CIS 5.3"},
+    {"id": "CG004", "severity": "MEDIUM", "title": "Missing no-new-privileges", "reference": "CIS 5.25"},
+    {"id": "CG005", "severity": "CRITICAL", "title": "Writable Docker socket mount", "reference": "CIS 5.31"},
+    {"id": "CG006", "severity": "MEDIUM", "title": "Wildcard 0.0.0.0 port binding", "reference": "CIS 5.13"},
+    {"id": "CG007", "severity": "HIGH", "title": "Hardcoded secret in environment", "reference": "CWE-798"},
+    {"id": "CG008", "severity": "LOW", "title": "Mutable :latest or untagged image", "reference": "CWE-1104"},
+    {"id": "CG009", "severity": "MEDIUM", "title": "Writable container root filesystem", "reference": "CIS 5.12"},
+    {"id": "CG010", "severity": "LOW", "title": "Missing container memory limit", "reference": "CIS 5.10"},
+    {"id": "CG011", "severity": "HIGH", "title": "Shared host PID or IPC namespace", "reference": "CIS 5.15"},
+    {"id": "CG012", "severity": "LOW", "title": "Missing container healthcheck", "reference": "CIS 5.26"},
+    {"id": "CG013", "severity": "CRITICAL", "title": "Writable sensitive host mount", "reference": "CIS 5.5"},
+    {"id": "CG014", "severity": "HIGH", "title": "Unconfined seccomp or AppArmor", "reference": "CIS 5.21"},
+    {"id": "CG015", "severity": "HIGH", "title": "Explicit root user override", "reference": "CIS 4.1"},
+    {"id": "CG016", "severity": "HIGH", "title": "Shared host UTS/Cgroup/User namespace", "reference": "CIS 5.16"},
+)
+
 
 def scan_compose_file(
     path: Path,
