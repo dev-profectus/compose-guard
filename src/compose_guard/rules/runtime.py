@@ -7,6 +7,28 @@ from typing import Any
 from compose_guard.models import Finding, Severity
 
 
+DANGEROUS_DEVICE_PREFIXES: tuple[str, ...] = (
+    "/dev/mem",
+    "/dev/kmem",
+    "/dev/sd",
+    "/dev/nvme",
+    "/dev/vd",
+    "/dev/disk",
+    "/dev/kvm",
+    "/dev/bus/usb",
+)
+
+
+def _dangerous_host_device(entry: Any) -> str | None:
+    raw = str(entry).strip()
+    if not raw:
+        return None
+    host_dev = raw.split(":", 1)[0].strip()
+    if any(host_dev.startswith(prefix) for prefix in DANGEROUS_DEVICE_PREFIXES):
+        return host_dev
+    return None
+
+
 def _has_memory_limit(cfg: dict[str, Any]) -> bool:
     if cfg.get("mem_limit"):
         return True
@@ -114,5 +136,24 @@ def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 reference="CIS Docker Benchmark 5.16",
             )
         )
+
+    # CG017: Dangerous host device passthrough
+    devices = cfg.get("devices")
+    if isinstance(devices, list):
+        risky_devs = sorted(
+            {d for item in devices if (d := _dangerous_host_device(item)) is not None}
+        )
+        if risky_devs:
+            findings.append(
+                Finding(
+                    rule_id="CG017",
+                    severity=Severity.HIGH,
+                    service=service,
+                    title="Dangerous host device passed directly into container",
+                    detail=f"Sensitive host devices exposed: {', '.join(risky_devs)}.",
+                    remediation="Remove direct host 'devices:' mounts unless strictly required.",
+                    reference="CIS Docker Benchmark 5.17",
+                )
+            )
 
     return findings
