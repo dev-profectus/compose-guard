@@ -93,4 +93,26 @@ def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
             )
         )
 
+    # CG016: Shared host UTS, Cgroup, or User namespace
+    extra_ns: list[str] = []
+    if str(cfg.get("uts", "")).strip().lower() == "host":
+        extra_ns.append("uts: host")
+    if str(cfg.get("cgroup", "")).strip().lower() == "host":
+        extra_ns.append("cgroup: host")
+    if str(cfg.get("userns_mode", "")).strip().lower() == "host":
+        extra_ns.append("userns_mode: host")
+    if extra_ns:
+        extra_str = ", ".join(extra_ns)
+        findings.append(
+            Finding(
+                rule_id="CG016",
+                severity=Severity.HIGH,
+                service=service,
+                title="Container shares host UTS, Cgroup, or User namespace",
+                detail=f"Dangerous host namespace sharing enabled: {extra_str}.",
+                remediation="Remove 'uts: host', 'cgroup: host', and 'userns_mode: host'.",
+                reference="CIS Docker Benchmark 5.16",
+            )
+        )
+
     return findings
