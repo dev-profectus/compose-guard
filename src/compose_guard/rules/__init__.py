@@ -10,23 +10,28 @@ from compose_guard.rules.exposure import check_exposure_rules
 from compose_guard.rules.privilege import check_privilege_rules
 from compose_guard.rules.runtime import check_runtime_rules
 
+
+def _r(rule_id: str, severity: str, title: str, reference: str) -> dict[str, str]:
+    return {"id": rule_id, "severity": severity, "title": title, "reference": reference}
+
+
 RULE_CATALOG: tuple[dict[str, str], ...] = (
-    {"id": "CG001", "severity": "CRITICAL", "title": "Privileged container mode", "reference": "CIS 5.4"},
-    {"id": "CG002", "severity": "HIGH", "title": "Host network namespace", "reference": "CIS 5.9"},
-    {"id": "CG003", "severity": "HIGH", "title": "Dangerous Linux capabilities", "reference": "CIS 5.3"},
-    {"id": "CG004", "severity": "MEDIUM", "title": "Missing no-new-privileges", "reference": "CIS 5.25"},
-    {"id": "CG005", "severity": "CRITICAL", "title": "Writable Docker socket mount", "reference": "CIS 5.31"},
-    {"id": "CG006", "severity": "MEDIUM", "title": "Wildcard 0.0.0.0 port binding", "reference": "CIS 5.13"},
-    {"id": "CG007", "severity": "HIGH", "title": "Hardcoded secret in environment", "reference": "CWE-798"},
-    {"id": "CG008", "severity": "LOW", "title": "Mutable :latest or untagged image", "reference": "CWE-1104"},
-    {"id": "CG009", "severity": "MEDIUM", "title": "Writable container root filesystem", "reference": "CIS 5.12"},
-    {"id": "CG010", "severity": "LOW", "title": "Missing container memory limit", "reference": "CIS 5.10"},
-    {"id": "CG011", "severity": "HIGH", "title": "Shared host PID or IPC namespace", "reference": "CIS 5.15"},
-    {"id": "CG012", "severity": "LOW", "title": "Missing container healthcheck", "reference": "CIS 5.26"},
-    {"id": "CG013", "severity": "CRITICAL", "title": "Writable sensitive host mount", "reference": "CIS 5.5"},
-    {"id": "CG014", "severity": "HIGH", "title": "Unconfined seccomp or AppArmor", "reference": "CIS 5.21"},
-    {"id": "CG015", "severity": "HIGH", "title": "Explicit root user override", "reference": "CIS 4.1"},
-    {"id": "CG016", "severity": "HIGH", "title": "Shared host UTS/Cgroup/User namespace", "reference": "CIS 5.16"},
+    _r("CG001", "CRITICAL", "Privileged container mode", "CIS 5.4"),
+    _r("CG002", "HIGH", "Host network namespace", "CIS 5.9"),
+    _r("CG003", "HIGH", "Dangerous Linux capabilities", "CIS 5.3"),
+    _r("CG004", "MEDIUM", "Missing no-new-privileges", "CIS 5.25"),
+    _r("CG005", "CRITICAL", "Writable Docker socket mount", "CIS 5.31"),
+    _r("CG006", "MEDIUM", "Wildcard 0.0.0.0 port binding", "CIS 5.13"),
+    _r("CG007", "HIGH", "Hardcoded secret in environment", "CWE-798"),
+    _r("CG008", "LOW", "Mutable :latest or untagged image", "CWE-1104"),
+    _r("CG009", "MEDIUM", "Writable container root filesystem", "CIS 5.12"),
+    _r("CG010", "LOW", "Missing container memory limit", "CIS 5.10"),
+    _r("CG011", "HIGH", "Shared host PID or IPC namespace", "CIS 5.15"),
+    _r("CG012", "LOW", "Missing container healthcheck", "CIS 5.26"),
+    _r("CG013", "CRITICAL", "Writable sensitive host mount", "CIS 5.5"),
+    _r("CG014", "HIGH", "Unconfined seccomp or AppArmor", "CIS 5.21"),
+    _r("CG015", "HIGH", "Explicit root user override", "CIS 4.1"),
+    _r("CG016", "HIGH", "Shared host UTS/Cgroup/User namespace", "CIS 5.16"),
 )
 
 
