@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from compose_guard import __version__
-from compose_guard.config import GuardConfig, discover_config, load_config
+from compose_guard.config import ConfigError, GuardConfig, discover_config, load_config
 from compose_guard.models import ScanReport, Severity
 from compose_guard.parser import ComposeParseError
 from compose_guard.rules import RULE_CATALOG, scan_compose_file
@@ -81,11 +81,11 @@ def build_parser() -> argparse.ArgumentParser:
         description="Static security analyzer and hardening linter for docker-compose.yml files.",
     )
     parser.add_argument(
-        "target",
-        nargs="?",
+        "targets",
+        nargs="*",
         type=Path,
-        default=None,
-        help="Path to a docker-compose.yml file or directory to scan recursively.",
+        metavar="target",
+        help="Compose file(s) or directories to scan recursively (pre-commit passes several).",
     )
     parser.add_argument(
         "--list-rules",
@@ -144,46 +144,60 @@ def main(argv: list[str] | None = None) -> int:
                 )
         return 0
 
-    if args.target is None:
+    if not args.targets:
         print("Error: target path is required unless --list-rules is set.", file=sys.stderr)
         return 2
 
-    try:
-        files = discover_compose_files(args.target)
-    except FileNotFoundError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        return 2
-
-    if not files:
-        print(f"Error: No compose YAML files found under {args.target}", file=sys.stderr)
-        return 2
-
-    cfg = GuardConfig()
-    cfg_path = discover_config(args.target, args.config)
-    if cfg_path is not None:
-        if not cfg_path.is_file():
-            print(f"Error: Config file not found: {cfg_path}", file=sys.stderr)
-            return 2
-        cfg = load_config(cfg_path)
-
     cli_ignored = {r.strip().upper() for r in args.ignore.split(",") if r.strip()}
-    ignore_rules = cfg.ignore | cli_ignored
-    fail_on = args.fail_on or cfg.fail_on or "high"
-    min_score = args.min_score if args.min_score is not None else cfg.min_score
+    config_cache: dict[Path, GuardConfig] = {}
+    seen: set[Path] = set()
+    # Each report keeps the fail_on / min_score policy resolved for its own target.
+    results: list[tuple[ScanReport, str, int | None]] = []
 
-    reports: list[ScanReport] = []
-    for file_path in files:
+    for target in args.targets:
         try:
-            reports.append(
-                scan_compose_file(
-                    file_path,
-                    ignore_rules=ignore_rules,
-                    ignore_services=cfg.ignore_services,
-                )
-            )
-        except ComposeParseError as exc:
+            files = discover_compose_files(target)
+        except FileNotFoundError as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
+        if not files:
+            print(f"Error: No compose YAML files found under {target}", file=sys.stderr)
+            return 2
+
+        cfg = GuardConfig()
+        cfg_path = discover_config(target, args.config)
+        if cfg_path is not None:
+            if not cfg_path.is_file():
+                print(f"Error: Config file not found: {cfg_path}", file=sys.stderr)
+                return 2
+            key = cfg_path.resolve()
+            if key not in config_cache:
+                try:
+                    config_cache[key] = load_config(cfg_path)
+                except ConfigError as exc:
+                    print(f"Error: {exc}", file=sys.stderr)
+                    return 2
+            cfg = config_cache[key]
+
+        fail_on = args.fail_on or cfg.fail_on or "high"
+        min_score = args.min_score if args.min_score is not None else cfg.min_score
+        for file_path in files:
+            resolved = file_path.resolve()
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            try:
+                report = scan_compose_file(
+                    file_path,
+                    ignore_rules=cfg.ignore | cli_ignored,
+                    ignore_services=cfg.ignore_services,
+                )
+            except ComposeParseError as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                return 2
+            results.append((report, fail_on, min_score))
+
+    reports = [r for r, _, _ in results]
 
     if args.format == "json":
         payload = {"reports": [r.to_dict() for r in reports]}
@@ -195,13 +209,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(format_text_report(reports))
 
-    if fail_on != "none":
-        threshold = Severity(fail_on.upper())
-        if any(r.has_at_least(threshold) for r in reports):
+    for report, fail_on, min_score in results:
+        if fail_on != "none" and report.has_at_least(Severity(fail_on.upper())):
             return 1
-
-    if min_score is not None and any(r.score < min_score for r in reports):
-        return 1
+        if min_score is not None and report.score < min_score:
+            return 1
 
     return 0
 

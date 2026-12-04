@@ -1,7 +1,19 @@
 # Changelog
 
-## Unreleased
+## v1.1.0 (2026-12-04)
+### Security / detection fixes
+- **CG005** now flags any container runtime socket mount (`docker.sock`, `containerd.sock`, `podman.sock`, `crio.sock`, Docker Desktop `docker.sock.raw`, `docker_engine` named pipe), **including `:ro`** — read-only mounts still allow full API access. Remediation updated (remove or use a filtering socket proxy).
+- **CG007** evaluates the literal default/alternative in `${VAR:-value}`, `${VAR-value}` and `${VAR:+value}`; only `$VAR`, `${VAR}` and `${VAR:?err}` are treated as externalized.
+- YAML is parsed with a Compose-compatible `SafeLoader` that disables YAML 1.1 sexagesimal numbers (`ports: [22:22]` was read as `1342`, hiding CG006).
+### Fixes
+- CLI accepts multiple targets (`nargs="*"`), fixing the pre-commit hook when more than one file changes; duplicate files are scanned once. Hook description updated to CG001-CG017 and `.compose-guard.yml` excluded.
+- SARIF: `security-severity` is now numeric (`9.5`/`8.0`/`5.5`/`3.0`) and `artifactLocation.uri` is relative to the workspace (`uriBaseId: %SRCROOT%`).
+- Non-UTF-8 files and excessively nested YAML return exit code 2 instead of a traceback (rc=1).
+- `.compose-guard.yml` is validated (`fail_on` enum, `min_score` integer 0-100, list/mapping types); invalid or malformed config returns exit code 2 (`ConfigError`).
+- Version bumped to 1.1.0 (`pyproject.toml`, `__version__`, Action image `ghcr.io/dev-profectus/compose-guard:1.1.0`).
+### Previously unreleased
 - Added **CG016** rule flagging shared host uts, cgroup, and userns_mode namespaces (CIS Docker 5.16).
+- Added **CG017** rule flagging dangerous host device passthrough (CIS Docker 5.17).
 - Added --list-rules CLI flag (text and JSON) to inspect all active security rules.
 
 ## v1.0.0 (2026-12-01)

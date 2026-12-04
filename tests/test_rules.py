@@ -23,7 +23,7 @@ services:
     environment:
       APP_TOKEN: ${APP_TOKEN}
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./config:/etc/app:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
       interval: 30s

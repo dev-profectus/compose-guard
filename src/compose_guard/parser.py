@@ -2,23 +2,63 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+# YAML 1.1 (PyYAML) resolves "22:22" to the base-60 int 1342, whereas Docker Compose
+# (YAML 1.2) keeps it as the string "22:22". Drop the sexagesimal int/float forms.
+_INT_TAG = "tag:yaml.org,2002:int"
+_FLOAT_TAG = "tag:yaml.org,2002:float"
+_INT_RE = re.compile(
+    r"""^(?:[-+]?0b[0-1_]+
+    |[-+]?0[0-7_]+
+    |[-+]?(?:0|[1-9][0-9_]*)
+    |[-+]?0x[0-9a-fA-F_]+)$""",
+    re.X,
+)
+_FLOAT_RE = re.compile(
+    r"""^(?:[-+]?(?:[0-9][0-9_]*)\.[0-9_]*(?:[eE][-+][0-9]+)?
+    |[-+]?\.[0-9_]+(?:[eE][-+][0-9]+)?
+    |[-+]?\.(?:inf|Inf|INF)
+    |\.(?:nan|NaN|NAN))$""",
+    re.X,
+)
+
+
+class ComposeLoader(yaml.SafeLoader):
+    """SafeLoader without YAML 1.1 sexagesimal (base-60) number resolution."""
+
+
+ComposeLoader.yaml_implicit_resolvers = {
+    first: [
+        (tag, _INT_RE if tag == _INT_TAG else _FLOAT_RE if tag == _FLOAT_TAG else regexp)
+        for tag, regexp in resolvers
+    ]
+    for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
 
 
 class ComposeParseError(ValueError):
     """Raised when a Docker Compose file cannot be parsed cleanly."""
 
 
+def load_yaml_text(text: str) -> Any:
+    """Parse YAML text with the Compose-compatible safe loader."""
+    return yaml.load(text, Loader=ComposeLoader)  # nosec B506 - SafeLoader subclass
+
+
 def load_compose_file(path: Path) -> dict[str, dict[str, Any]]:
-    """Load a compose file with yaml.safe_load and return its services mapping."""
+    """Load a compose file with a safe YAML loader and return its services mapping."""
     try:
         raw_text = path.read_text(encoding="utf-8")
-        data = yaml.safe_load(raw_text)
-    except (OSError, yaml.YAMLError) as exc:
+        data = load_yaml_text(raw_text)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
         raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
+    except RecursionError as exc:
+        raise ComposeParseError(f"Failed to parse {path}: YAML nesting too deep") from exc
 
     if not isinstance(data, dict):
         raise ComposeParseError(f"{path} does not contain a valid YAML mapping.")

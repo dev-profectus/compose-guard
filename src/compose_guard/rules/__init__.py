@@ -20,7 +20,7 @@ RULE_CATALOG: tuple[dict[str, str], ...] = (
     _r("CG002", "HIGH", "Host network namespace", "CIS 5.9"),
     _r("CG003", "HIGH", "Dangerous Linux capabilities", "CIS 5.3"),
     _r("CG004", "MEDIUM", "Missing no-new-privileges", "CIS 5.25"),
-    _r("CG005", "CRITICAL", "Writable Docker socket mount", "CIS 5.31"),
+    _r("CG005", "CRITICAL", "Container runtime socket mount", "CIS 5.31"),
     _r("CG006", "MEDIUM", "Wildcard 0.0.0.0 port binding", "CIS 5.13"),
     _r("CG007", "HIGH", "Hardcoded secret in environment", "CWE-798"),
     _r("CG008", "LOW", "Mutable :latest or untagged image", "CWE-1104"),
