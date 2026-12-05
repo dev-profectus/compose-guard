@@ -323,3 +323,16 @@ def test_cg004_accepts_bare_no_new_privileges_flag(
 ) -> None:
     rule_ids = _rule_ids_for(tmp_path, f"security_opt:\n  - {opt}")
     assert ("CG004" in rule_ids) is flagged
+
+
+@pytest.mark.parametrize(
+    "opt", ["label=disable", "label:disable", "systempaths=unconfined", "seccomp=unconfined"]
+)
+def test_cg014_flags_selinux_label_disable_and_systempaths(tmp_path: Path, opt: str) -> None:
+    assert "CG014" in _rule_ids_for(tmp_path, f"security_opt:\n  - {opt}")
+
+
+def test_cg014_ignores_custom_profiles(tmp_path: Path) -> None:
+    body = "security_opt:\n  - label=type:svirt_apache_t\n  - seccomp=./profile.json"
+    assert "CG014" not in _rule_ids_for(tmp_path, body)
+

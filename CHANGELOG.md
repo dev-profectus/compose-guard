@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fixed **CG004** false positive on the bare `security_opt: [no-new-privileges]` flag (equivalent to `:true` in Docker).
+- **CG014** now also flags SELinux `label=disable` / `label:disable` and `systempaths=unconfined` (unmasks `/proc` and `/sys` paths).
 
 ## v1.1.0 (2026-12-04)
 ### Security / detection fixes

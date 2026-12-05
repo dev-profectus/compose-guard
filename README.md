@@ -26,7 +26,7 @@
 | **`CG011`** | `HIGH` | Container shares host `pid: host` or `ipc: host` namespace | CIS Docker 5.15 |
 | **`CG012`** | `LOW` | Missing container `healthcheck` | CIS Docker 5.26 |
 | **`CG013`** | `CRITICAL` | Sensitive host directory (`/`, `/etc`, `/proc`, `/sys`, `/root`) mounted read-write | CIS Docker 5.5 |
-| **`CG014`** | `HIGH` | Seccomp or AppArmor kernel confinement disabled (`:unconfined`) | CIS Docker 5.21 |
+| **`CG014`** | `HIGH` | Seccomp, AppArmor or SELinux confinement disabled (`:unconfined`, `label=disable`, `systempaths=unconfined`) | CIS Docker 5.21 |
 | **`CG015`** | `HIGH` | Container explicitly configured to run as `root` (`user: 0` / `root`) | CIS Docker 4.1 |
 | **`CG016`** | `HIGH` | Container shares host `uts`, `cgroup`, or `userns_mode` namespace | CIS Docker 5.16 |
 | **`CG017`** | `HIGH` | Dangerous host device passthrough (`/dev/mem`, `/dev/sd*`, `/dev/kvm`, etc.) | CIS Docker 5.17 |

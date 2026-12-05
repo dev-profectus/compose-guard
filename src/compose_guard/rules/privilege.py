@@ -93,6 +93,9 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
             "seccomp=unconfined",
             "apparmor:unconfined",
             "apparmor=unconfined",
+            "label:disable",
+            "label=disable",
+            "systempaths=unconfined",
         )
     ]
     if unconfined:
@@ -101,9 +104,9 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 rule_id="CG014",
                 severity=Severity.HIGH,
                 service=service,
-                title="Seccomp or AppArmor confinement disabled",
+                title="Seccomp, AppArmor, SELinux or /proc masking disabled",
                 detail=f"Service disables kernel confinement: {', '.join(unconfined)}.",
-                remediation="Remove ':unconfined' and use default or custom seccomp profiles.",
+                remediation="Remove the override and keep the default confinement profiles.",
                 reference="CIS Docker Benchmark 5.21",
             )
         )

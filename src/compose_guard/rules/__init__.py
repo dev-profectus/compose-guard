@@ -29,7 +29,7 @@ RULE_CATALOG: tuple[dict[str, str], ...] = (
     _r("CG011", "HIGH", "Shared host PID or IPC namespace", "CIS 5.15"),
     _r("CG012", "LOW", "Missing container healthcheck", "CIS 5.26"),
     _r("CG013", "CRITICAL", "Writable sensitive host mount", "CIS 5.5"),
-    _r("CG014", "HIGH", "Unconfined seccomp or AppArmor", "CIS 5.21"),
+    _r("CG014", "HIGH", "Unconfined seccomp, AppArmor or SELinux", "CIS 5.21"),
     _r("CG015", "HIGH", "Explicit root user override", "CIS 4.1"),
     _r("CG016", "HIGH", "Shared host UTS/Cgroup/User namespace", "CIS 5.16"),
     _r("CG017", "HIGH", "Dangerous host device passthrough", "CIS 5.17"),
