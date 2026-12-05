@@ -336,3 +336,12 @@ def test_cg014_ignores_custom_profiles(tmp_path: Path) -> None:
     body = "security_opt:\n  - label=type:svirt_apache_t\n  - seccomp=./profile.json"
     assert "CG014" not in _rule_ids_for(tmp_path, body)
 
+
+@pytest.mark.parametrize("cap", ["DAC_READ_SEARCH", "cap_sys_boot", "BPF", "CAP_PERFMON"])
+def test_cg003_flags_additional_breakout_capabilities(tmp_path: Path, cap: str) -> None:
+    assert "CG003" in _rule_ids_for(tmp_path, f"cap_add:\n  - {cap}")
+
+
+def test_cg003_ignores_low_risk_capabilities(tmp_path: Path) -> None:
+    assert "CG003" not in _rule_ids_for(tmp_path, "cap_add:\n  - NET_BIND_SERVICE\n  - CHOWN")
+

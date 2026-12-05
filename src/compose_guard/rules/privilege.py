@@ -14,7 +14,11 @@ DANGEROUS_CAPABILITIES: set[str] = {
     "SYS_PTRACE",
     "SYS_MODULE",
     "DAC_OVERRIDE",
+    "DAC_READ_SEARCH",  # open_by_handle_at() host file read ("Shocker" breakout)
     "SYS_RAWIO",
+    "SYS_BOOT",
+    "BPF",
+    "PERFMON",
 }
 
 
