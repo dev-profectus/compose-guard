@@ -68,7 +68,9 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
 
     # CG004: missing no-new-privileges
     sec_opts = [opt.strip().lower() for opt in normalize_str_list(cfg.get("security_opt"))]
-    if "no-new-privileges:true" not in sec_opts and "no-new-privileges=true" not in sec_opts:
+    # Docker accepts the bare flag "no-new-privileges" as equivalent to ":true".
+    nnp_enabled = {"no-new-privileges", "no-new-privileges:true", "no-new-privileges=true"}
+    if not nnp_enabled.intersection(sec_opts):
         findings.append(
             Finding(
                 rule_id="CG004",

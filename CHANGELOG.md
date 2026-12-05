@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Fixed **CG004** false positive on the bare `security_opt: [no-new-privileges]` flag (equivalent to `:true` in Docker).
+
 ## v1.1.0 (2026-12-04)
 ### Security / detection fixes
 - **CG005** now flags any container runtime socket mount (`docker.sock`, `containerd.sock`, `podman.sock`, `crio.sock`, Docker Desktop `docker.sock.raw`, `docker_engine` named pipe), **including `:ro`** — read-only mounts still allow full API access. Remediation updated (remove or use a filtering socket proxy).

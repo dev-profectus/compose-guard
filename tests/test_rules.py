@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from compose_guard.models import Severity
 from compose_guard.rules import scan_compose_file
 
@@ -297,3 +299,27 @@ services:
     )
     report = scan_compose_file(compose)
     assert [f.rule_id for f in report.findings] == ["CG017"]
+
+
+def _rule_ids_for(tmp_path: Path, service_body: str) -> set[str]:
+    """Scan a single-service compose file whose service keys are given as YAML text."""
+    compose = tmp_path / "docker-compose.yml"
+    body = "".join(f"    {line}\n" for line in service_body.strip("\n").splitlines())
+    compose.write_text(f"services:\n  app:\n    image: nginx:1.27\n{body}", encoding="utf-8")
+    return {f.rule_id for f in scan_compose_file(compose).findings}
+
+
+@pytest.mark.parametrize(
+    ("opt", "flagged"),
+    [
+        ("no-new-privileges", False),
+        ("no-new-privileges:true", False),
+        ("no-new-privileges=true", False),
+        ("no-new-privileges:false", True),
+    ],
+)
+def test_cg004_accepts_bare_no_new_privileges_flag(
+    tmp_path: Path, opt: str, flagged: bool
+) -> None:
+    rule_ids = _rule_ids_for(tmp_path, f"security_opt:\n  - {opt}")
+    assert ("CG004" in rule_ids) is flagged
