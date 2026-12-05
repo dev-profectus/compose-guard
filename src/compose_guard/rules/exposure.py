@@ -87,13 +87,21 @@ def _env_literal(val: str) -> str | None:
 def _is_wildcard_port(port_entry: Any) -> str | None:
     if isinstance(port_entry, dict):
         host_ip = str(port_entry.get("host_ip", "")).strip()
+        if host_ip not in ("", WILDCARD_IPV4, "::"):
+            return None
         published = port_entry.get("published")
-        if published and host_ip in ("", WILDCARD_IPV4, "::"):
+        if published:
             return f"{host_ip or WILDCARD_IPV4}:{published}"
+        # Long syntax without "published": Docker picks a random host port on all interfaces.
+        if port_entry.get("target"):
+            return f"{host_ip or WILDCARD_IPV4}:<random>->{port_entry['target']}"
         return None
 
     raw = str(port_entry).strip()
     parts = raw.split(":")
+    if len(parts) == 1 and raw:
+        # Container-only short syntax ("8080"): random host port on all interfaces.
+        return f"{WILDCARD_IPV4}:<random>->{raw}"
     if len(parts) == 2:
         return raw
     if len(parts) == 3 and parts[0] in ("", WILDCARD_IPV4):

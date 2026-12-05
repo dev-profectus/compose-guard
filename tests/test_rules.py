@@ -345,3 +345,29 @@ def test_cg003_flags_additional_breakout_capabilities(tmp_path: Path, cap: str) 
 def test_cg003_ignores_low_risk_capabilities(tmp_path: Path) -> None:
     assert "CG003" not in _rule_ids_for(tmp_path, "cap_add:\n  - NET_BIND_SERVICE\n  - CHOWN")
 
+
+@pytest.mark.parametrize(
+    "ports",
+    [
+        'ports:\n  - "8080"',
+        "ports:\n  - 8080",
+        'ports:\n  - "9000-9010/udp"',
+        "ports:\n  - target: 80",
+        "ports:\n  - target: 80\n    host_ip: 0.0.0.0",
+    ],
+)
+def test_cg006_flags_random_host_port_on_all_interfaces(tmp_path: Path, ports: str) -> None:
+    assert "CG006" in _rule_ids_for(tmp_path, ports)
+
+
+@pytest.mark.parametrize(
+    "ports",
+    [
+        'ports:\n  - "127.0.0.1::80"',
+        "ports:\n  - target: 80\n    host_ip: 127.0.0.1",
+        'ports:\n  - "127.0.0.1:8080:80"',
+    ],
+)
+def test_cg006_ignores_loopback_bindings(tmp_path: Path, ports: str) -> None:
+    assert "CG006" not in _rule_ids_for(tmp_path, ports)
+
