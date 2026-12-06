@@ -15,10 +15,10 @@
 | :--- | :--- | :--- | :--- |
 | **`CG001`** | `CRITICAL` | Container runs with `privileged: true` | CIS Docker 5.4 |
 | **`CG002`** | `HIGH` | Container shares host network (`network_mode: host`) | CIS Docker 5.9 |
-| **`CG003`** | `HIGH` | Dangerous Linux capabilities added (`ALL`, `SYS_ADMIN`, `NET_ADMIN`, etc.) | CIS Docker 5.3 |
-| **`CG004`** | `MEDIUM` | Missing `security_opt: [no-new-privileges:true]` | CIS Docker 5.25 |
+| **`CG003`** | `HIGH` | Dangerous Linux capabilities added (`ALL`, `SYS_ADMIN`, `NET_ADMIN`, `DAC_READ_SEARCH`, `BPF`, `PERFMON`, etc.) | CIS Docker 5.3 |
+| **`CG004`** | `MEDIUM` | Missing `security_opt: [no-new-privileges:true]` (the bare `no-new-privileges` flag is accepted) | CIS Docker 5.25 |
 | **`CG005`** | `CRITICAL` | Container runtime socket (`docker`/`containerd`/`podman.sock`) mounted, even `:ro` | CIS Docker 5.31 |
-| **`CG006`** | `MEDIUM` | Ports published on all interfaces (`0.0.0.0`) instead of `127.0.0.1` | CIS Docker 5.13 |
+| **`CG006`** | `MEDIUM` | Ports published on all interfaces (`0.0.0.0`, `[::]`, or a random host port via `"8080"` / long syntax without `published`) instead of `127.0.0.1` | CIS Docker 5.13 |
 | **`CG007`** | `HIGH` | Potential hardcoded secret literal in `environment` | CWE-798 |
 | **`CG008`** | `LOW` | Mutable `:latest` or untagged image reference | CWE-1104 |
 | **`CG009`** | `MEDIUM` | Container root filesystem is writable (missing `read_only: true`) | CIS Docker 5.12 |
