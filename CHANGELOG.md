@@ -5,6 +5,7 @@
 - **CG014** now also flags SELinux `label=disable` / `label:disable` and `systempaths=unconfined` (unmasks `/proc` and `/sys` paths).
 - **CG003** now also flags `DAC_READ_SEARCH`, `SYS_BOOT`, `BPF` and `PERFMON`.
 - **CG006** now flags container-only ports (`"8080"`) and long syntax without `published`, which Docker publishes on a random host port on all interfaces.
+- **Tests:** added edge-case coverage for alternative runtime sockets (rootless Podman, CRI-O, Docker Desktop `.sock.raw`, Windows named pipe), IPv6/wildcard port bindings, YAML merge keys, unsafe Python tags and YAML 1.2 number handling (44 new cases).
 
 ## v1.1.0 (2026-12-04)
 ### Security / detection fixes
