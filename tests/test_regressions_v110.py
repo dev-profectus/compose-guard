@@ -43,7 +43,7 @@ def _rule_ids(path: Path) -> set[str]:
 def test_version_is_consistent_across_package_and_action() -> None:
     pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     action = (REPO_ROOT / "action.yml").read_text(encoding="utf-8")
-    assert __version__ == "1.1.0"
+    assert __version__ == "1.1.1"
     assert pyproject["project"]["version"] == __version__
     assert f"ghcr.io/dev-profectus/compose-guard:{__version__}" in action
 
