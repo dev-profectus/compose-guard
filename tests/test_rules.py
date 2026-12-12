@@ -64,14 +64,14 @@ def test_hardened_compose_scores_100(tmp_path: Path) -> None:
     assert report.grade == "A"
 
 
-def test_vulnerable_compose_triggers_all_12_rules_and_cg018(tmp_path: Path) -> None:
+def test_vulnerable_compose_triggers_all_12_rules_cg018_and_cg020(tmp_path: Path) -> None:
     compose = tmp_path / "docker-compose.yml"
     compose.write_text(VULNERABLE_COMPOSE, encoding="utf-8")
 
     report = scan_compose_file(compose)
     rule_ids = {f.rule_id for f in report.findings}
 
-    assert rule_ids == {f"CG{i:03d}" for i in range(1, 13)} | {"CG018"}
+    assert rule_ids == {f"CG{i:03d}" for i in range(1, 13)} | {"CG018", "CG020"}
     assert report.score == 0
     assert report.grade == "F"
     assert report.has_at_least(Severity.CRITICAL)
@@ -100,6 +100,7 @@ services:
     read_only: true
     security_opt:
       - no-new-privileges:true
+    cap_drop: [all]
     deploy:
       resources:
         limits:
@@ -127,6 +128,7 @@ services:
     read_only: true
     mem_limit: 128m
     pids_limit: 100
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -149,6 +151,7 @@ services:
     read_only: true
     mem_limit: 256m
     pids_limit: 100
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     environment:
@@ -175,6 +178,7 @@ services:
     read_only: true
     mem_limit: 128m
     pids_limit: 100
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     volumes:
@@ -199,6 +203,7 @@ services:
     read_only: true
     mem_limit: 128m
     pids_limit: 100
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
       - seccomp:unconfined
@@ -222,6 +227,7 @@ services:
     read_only: true
     mem_limit: 128m
     pids_limit: 100
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -244,6 +250,7 @@ services:
     read_only: true
     mem_limit: 128m
     pids_limit: 100
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -254,6 +261,7 @@ services:
     read_only: true
     mem_limit: 128m
     pids_limit: 100
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -278,6 +286,7 @@ services:
     read_only: true
     mem_limit: 128m
     pids_limit: 100
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -301,6 +310,7 @@ services:
     read_only: true
     mem_limit: 128m
     pids_limit: 100
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     healthcheck:

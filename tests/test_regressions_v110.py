@@ -21,6 +21,7 @@ HARDENED_SERVICE = """    image: nginx:1.27.3
     read_only: true
     mem_limit: 128m
     pids_limit: 100
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     healthcheck:

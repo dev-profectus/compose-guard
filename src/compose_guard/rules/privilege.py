@@ -1,4 +1,4 @@
-"""Privilege escalation and container runtime hardening rules (CG001-CG004)."""
+"""Privilege escalation and container runtime hardening rules (CG001-CG004, CG014-CG015, CG020)."""
 
 from __future__ import annotations
 
@@ -22,8 +22,13 @@ DANGEROUS_CAPABILITIES: set[str] = {
 }
 
 
+def _capabilities(raw: object) -> set[str]:
+    """Normalize a cap_add/cap_drop list into upper-case names without the CAP_ prefix."""
+    return {c.strip().upper().removeprefix("CAP_") for c in normalize_str_list(raw)}
+
+
 def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
-    """Evaluate CG001-CG004 privilege and capability rules for a single service."""
+    """Evaluate CG001-CG004, CG014-CG015 and CG020 privilege rules for a single service."""
     findings: list[Finding] = []
 
     # CG001: privileged: true
@@ -55,8 +60,7 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
         )
 
     # CG003: dangerous Linux capabilities
-    caps = {c.strip().upper().removeprefix("CAP_") for c in normalize_str_list(cfg.get("cap_add"))}
-    risky_caps = sorted(caps & DANGEROUS_CAPABILITIES)
+    risky_caps = sorted(_capabilities(cfg.get("cap_add")) & DANGEROUS_CAPABILITIES)
     if risky_caps:
         findings.append(
             Finding(
@@ -131,5 +135,19 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                     reference="CIS Docker Benchmark 4.1",
                 )
             )
+
+    # CG020: capabilities not dropped (least privilege requires cap_drop: [ALL])
+    if "ALL" not in _capabilities(cfg.get("cap_drop")):
+        findings.append(
+            Finding(
+                rule_id="CG020",
+                severity=Severity.MEDIUM,
+                service=service,
+                title="Default Linux capabilities not dropped",
+                detail="Without 'cap_drop: [ALL]' the container keeps the default capability set.",
+                remediation="Add 'cap_drop: [ALL]' and re-add only required caps with 'cap_add'.",
+                reference="CIS Docker Benchmark 5.3",
+            )
+        )
 
     return findings
