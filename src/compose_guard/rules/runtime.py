@@ -1,4 +1,4 @@
-"""Runtime isolation, resource limit, and healthcheck rules (CG009-CG012)."""
+"""Runtime isolation, resource limit, and healthcheck rules (CG009-CG012, CG016-CG018)."""
 
 from __future__ import annotations
 
@@ -41,6 +41,35 @@ def _has_memory_limit(cfg: dict[str, Any]) -> bool:
     return False
 
 
+def _positive_pids(value: Any) -> bool:
+    """True when a pids limit is set and bounded (Docker treats 0 and -1 as unlimited)."""
+    if value is None or isinstance(value, bool):
+        return False
+    if isinstance(value, int | float):
+        return value > 0
+    text = str(value).strip()
+    if not text:
+        return False
+    try:
+        return int(text) > 0
+    except ValueError:
+        # Unresolved interpolation such as "${PIDS_LIMIT}": the value is externalized.
+        return text.startswith("$")
+
+
+def _has_pids_limit(cfg: dict[str, Any]) -> bool:
+    if _positive_pids(cfg.get("pids_limit")):
+        return True
+    deploy = cfg.get("deploy")
+    if isinstance(deploy, dict):
+        resources = deploy.get("resources")
+        if isinstance(resources, dict):
+            limits = resources.get("limits")
+            if isinstance(limits, dict) and _positive_pids(limits.get("pids")):
+                return True
+    return False
+
+
 def _has_healthcheck(cfg: dict[str, Any]) -> bool:
     hc = cfg.get("healthcheck")
     if not isinstance(hc, dict):
@@ -49,7 +78,7 @@ def _has_healthcheck(cfg: dict[str, Any]) -> bool:
 
 
 def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
-    """Evaluate CG009-CG012 runtime hardening rules for a single service."""
+    """Evaluate CG009-CG012 and CG016-CG018 runtime hardening rules for a single service."""
     findings: list[Finding] = []
 
     # CG009: Writable root filesystem
@@ -154,5 +183,19 @@ def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                     reference="CIS Docker Benchmark 5.17",
                 )
             )
+
+    # CG018: Missing PIDs limit (fork bomb protection)
+    if not _has_pids_limit(cfg):
+        findings.append(
+            Finding(
+                rule_id="CG018",
+                severity=Severity.LOW,
+                service=service,
+                title="Missing container PIDs limit",
+                detail="Without a PIDs limit, a fork bomb can exhaust the host process table.",
+                remediation="Set a positive 'pids_limit' or 'deploy.resources.limits.pids'.",
+                reference="CIS Docker Benchmark 5.28",
+            )
+        )
 
     return findings

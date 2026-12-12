@@ -19,6 +19,7 @@ HARDENED = """
 x-hardened: &hardened
   read_only: true
   mem_limit: 128m
+  pids_limit: 100
   security_opt:
     - no-new-privileges:true
   healthcheck:

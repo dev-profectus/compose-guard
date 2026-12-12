@@ -17,6 +17,7 @@ services:
     image: caddy:2.9.1-alpine
     read_only: true
     mem_limit: 128m
+    pids_limit: 100
     ports:
       - "127.0.0.1:8080:80"
     security_opt:
@@ -68,6 +69,7 @@ services:
     network_mode: host
     read_only: true
     mem_limit: 128m
+    pids_limit: 100
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -130,6 +132,7 @@ services:
     network_mode: host
     read_only: true
     mem_limit: 128m
+    pids_limit: 100
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -154,4 +157,4 @@ def test_cli_list_rules_text_and_json(capsys) -> None:
     rc_json = main(["--list-rules", "--format", "json"])
     payload = json.loads(capsys.readouterr().out)
     assert rc_json == 0
-    assert len(payload["rules"]) == 17
+    assert len(payload["rules"]) == 18

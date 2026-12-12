@@ -33,6 +33,7 @@ RULE_CATALOG: tuple[dict[str, str], ...] = (
     _r("CG015", "HIGH", "Explicit root user override", "CIS 4.1"),
     _r("CG016", "HIGH", "Shared host UTS/Cgroup/User namespace", "CIS 5.16"),
     _r("CG017", "HIGH", "Dangerous host device passthrough", "CIS 5.17"),
+    _r("CG018", "LOW", "Missing container PIDs limit", "CIS 5.28"),
 )
 
 

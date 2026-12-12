@@ -16,6 +16,7 @@ services:
     restart: unless-stopped
     read_only: true
     mem_limit: 256m
+    pids_limit: 100
     ports:
       - "127.0.0.1:8080:80"
     security_opt:
@@ -63,14 +64,14 @@ def test_hardened_compose_scores_100(tmp_path: Path) -> None:
     assert report.grade == "A"
 
 
-def test_vulnerable_compose_triggers_all_12_rules(tmp_path: Path) -> None:
+def test_vulnerable_compose_triggers_all_12_rules_and_cg018(tmp_path: Path) -> None:
     compose = tmp_path / "docker-compose.yml"
     compose.write_text(VULNERABLE_COMPOSE, encoding="utf-8")
 
     report = scan_compose_file(compose)
     rule_ids = {f.rule_id for f in report.findings}
 
-    assert rule_ids == {f"CG{i:03d}" for i in range(1, 13)}
+    assert rule_ids == {f"CG{i:03d}" for i in range(1, 13)} | {"CG018"}
     assert report.score == 0
     assert report.grade == "F"
     assert report.has_at_least(Severity.CRITICAL)
@@ -103,6 +104,7 @@ services:
       resources:
         limits:
           memory: 512M
+          pids: 100
     environment:
       - API_SECRET=${API_SECRET}
     healthcheck:
@@ -124,6 +126,7 @@ services:
     image: alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     read_only: true
     mem_limit: 128m
+    pids_limit: 100
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -145,6 +148,7 @@ services:
     image: vaultwarden/server:1.33.2
     read_only: true
     mem_limit: 256m
+    pids_limit: 100
     security_opt:
       - no-new-privileges:true
     environment:
@@ -170,6 +174,7 @@ services:
     image: alpine:3.21
     read_only: true
     mem_limit: 128m
+    pids_limit: 100
     security_opt:
       - no-new-privileges:true
     volumes:
@@ -193,6 +198,7 @@ services:
     image: alpine:3.21
     read_only: true
     mem_limit: 128m
+    pids_limit: 100
     security_opt:
       - no-new-privileges:true
       - seccomp:unconfined
@@ -215,6 +221,7 @@ services:
     user: "0:0"
     read_only: true
     mem_limit: 128m
+    pids_limit: 100
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -236,6 +243,7 @@ services:
     network_mode: host
     read_only: true
     mem_limit: 128m
+    pids_limit: 100
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -245,6 +253,7 @@ services:
     network_mode: host
     read_only: true
     mem_limit: 128m
+    pids_limit: 100
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -268,6 +277,7 @@ services:
     cgroup: host
     read_only: true
     mem_limit: 128m
+    pids_limit: 100
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -290,6 +300,7 @@ services:
       - /dev/mem:/dev/mem
     read_only: true
     mem_limit: 128m
+    pids_limit: 100
     security_opt:
       - no-new-privileges:true
     healthcheck:
