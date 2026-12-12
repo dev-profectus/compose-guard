@@ -1,7 +1,8 @@
-"""Runtime isolation, resource limit, and healthcheck rules (CG009-CG012, CG016-CG018)."""
+"""Runtime isolation, resource limit, and healthcheck rules (CG009-CG012, CG016-CG019)."""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from compose_guard.models import Finding, Severity
@@ -16,6 +17,27 @@ DANGEROUS_DEVICE_PREFIXES: tuple[str, ...] = (
     "/dev/kvm",
     "/dev/bus/usb",
 )
+
+
+# Kernel parameters that weaken host isolation or tune host-wide kernel behaviour.
+DANGEROUS_SYSCTL_PREFIXES: tuple[str, ...] = ("kernel.", "fs.", "vm.", "net.core.")
+_IP_FORWARDING_RE = re.compile(r"^net\.(?:ipv4\.ip_forward|ipv[46]\.conf\.[^.]+\.forwarding)$")
+
+
+def _sysctl_keys(raw: Any) -> list[str]:
+    """Normalize the map (key: value) and list ("key=value") forms of 'sysctls' into keys."""
+    if isinstance(raw, dict):
+        names = [str(k) for k in raw]
+    elif isinstance(raw, list):
+        names = [str(item).split("=", 1)[0] for item in raw]
+    else:
+        return []
+    # The kernel also accepts the slash-separated form (net/ipv4/ip_forward).
+    return [n.strip().lower().replace("/", ".") for n in names if n.strip()]
+
+
+def _is_dangerous_sysctl(key: str) -> bool:
+    return key.startswith(DANGEROUS_SYSCTL_PREFIXES) or bool(_IP_FORWARDING_RE.match(key))
 
 
 def _dangerous_host_device(entry: Any) -> str | None:
@@ -78,7 +100,7 @@ def _has_healthcheck(cfg: dict[str, Any]) -> bool:
 
 
 def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
-    """Evaluate CG009-CG012 and CG016-CG018 runtime hardening rules for a single service."""
+    """Evaluate CG009-CG012 and CG016-CG019 runtime hardening rules for a single service."""
     findings: list[Finding] = []
 
     # CG009: Writable root filesystem
@@ -195,6 +217,21 @@ def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 detail="Without a PIDs limit, a fork bomb can exhaust the host process table.",
                 remediation="Set a positive 'pids_limit' or 'deploy.resources.limits.pids'.",
                 reference="CIS Docker Benchmark 5.28",
+            )
+        )
+
+    # CG019: Dangerous kernel sysctls
+    risky_sysctls = sorted({k for k in _sysctl_keys(cfg.get("sysctls")) if _is_dangerous_sysctl(k)})
+    if risky_sysctls:
+        findings.append(
+            Finding(
+                rule_id="CG019",
+                severity=Severity.HIGH,
+                service=service,
+                title="Dangerous kernel sysctls configured",
+                detail=f"Service tunes sensitive kernel parameters: {', '.join(risky_sysctls)}.",
+                remediation="Remove the 'sysctls' override or limit it to safe namespaced keys.",
+                reference="CIS Docker Benchmark 5.2",
             )
         )
 
