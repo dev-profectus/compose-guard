@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.0] - 2026-12-12
+### Added
+- **CG018** (`LOW`, CIS Docker 5.28): flags services without a PIDs limit (`pids_limit` or `deploy.resources.limits.pids`), preventing fork bombs from exhausting the host process table. `0`, `-1`, booleans and reservations do not count as a limit; `${VAR}` interpolation is treated as externalized.
+- **CG019** (`HIGH`, CIS Docker 5.2): flags dangerous kernel `sysctls` (`kernel.*`, `fs.*`, `vm.*`, `net.core.*`, `net.ipv4.ip_forward` and per-interface IPv4/IPv6 `forwarding`) in list (`key=value`) and map syntax, case-insensitive and including the slash-separated form (`net/ipv4/ip_forward`).
+- **CG020** (`MEDIUM`, CIS Docker 5.3): flags services that do not set `cap_drop: [ALL]` (case-insensitive, `CAP_` prefix and scalar form accepted).
+- **Tests:** 57 new cases for CG018-CG020 covering positive/negative matches, list/map syntax, SARIF 2.1.0 export (`security-severity`, `level`, tags) and `--list-rules` (text and JSON).
+### Changed
+- Hardened services now need `pids_limit` and `cap_drop: [ALL]` to score 100; existing compose files may report new `LOW`/`MEDIUM` findings (suppress with `--ignore` or `.compose-guard.yml` if accepted).
+- Pre-commit hook description updated to CG001-CG020.
+- Version bumped to 1.2.0 (`pyproject.toml`, `__version__`, Action image `ghcr.io/dev-profectus/compose-guard:1.2.0`).
+
 ## [1.1.1] - 2026-12-07
 - Fixed **CG004** false positive on the bare `security_opt: [no-new-privileges]` flag (equivalent to `:true` in Docker).
 - **CG014** now also flags SELinux `label=disable` / `label:disable` and `systempaths=unconfined` (unmasks `/proc` and `/sys` paths).
