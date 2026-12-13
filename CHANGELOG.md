@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+### Added
+- **CG024** (`CRITICAL`, CWE-200): bind mounts that expose host credentials, read-only included (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`/`config.json`, `/etc/shadow`, `/etc/gshadow`, `/etc/passwd`).
+- **CG025** (`LOW`, CIS Docker 5.12): `tmpfs` mounts that do not declare both `noexec` and `nosuid`.
+- **`--format html`:** self-contained report with score, severity counts, findings per service and recommendations. All values are HTML-escaped and a restrictive Content-Security-Policy is set.
+
 ## [1.3.0] - 2026-12-13
 ### Added
 - **CG021** (`LOW`, CIS Docker 5.11): services without a CPU cap (`cpus`, `deploy.resources.limits.cpus` or `cpu_quota`). `0`, reservations and `cpu_shares` do not count.

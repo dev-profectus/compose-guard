@@ -1,6 +1,6 @@
 # compose-guard
 
-> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG023`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON reports, accepted-risk suppression, and a non-root GHCR container image.
+> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG025`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
 
 [![CI & Security](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -9,7 +9,7 @@
 
 ---
 
-## Security Rules (`CG001–CG023`)
+## Security Rules (`CG001–CG025`)
 
 | Rule | Severity | Check | Reference |
 | :--- | :--- | :--- | :--- |
@@ -36,6 +36,8 @@
 | **`CG021`** | `LOW` | Missing CPU limit (`cpus` / `deploy.resources.limits.cpus` / `cpu_quota`; `cpu_shares` is only a weight) | CIS Docker 5.11 |
 | **`CG022`** | `HIGH` | `group_add` with a privileged host group (`root`, `0`, `docker`, `wheel`, `sudo`, `disk`, `shadow`, `adm`) | CWE-250 |
 | **`CG023`** | `LOW` | Unbounded logs: no `logging.options.max-size` (`max-file` alone does not rotate). Driver `none` and external drivers (`syslog`, `journald`, `fluentd`, …) are exempt | CIS Docker 5.x |
+| **`CG024`** | `CRITICAL` | Host credentials mounted, even `:ro` (`.ssh`, `.aws`, `.gnupg`, `.kube`, the user's `.docker` or its `config.json`, `/etc/shadow`, `/etc/gshadow`, `/etc/passwd`). Parent directories such as `/root` are not matched | CWE-200 |
+| **`CG025`** | `LOW` | `tmpfs` without explicit `noexec` and `nosuid`. Docker Engine sets both by default; the rule asks for them to be declared. Long-syntax `type: tmpfs` volumes cannot declare flags, so use the short `tmpfs:` form | CIS Docker 5.12 |
 
 ---
 
@@ -50,6 +52,9 @@ compose-guard path/to/docker-compose.yml
 
 # Scan a directory, ignore accepted risks, and export SARIF 2.1.0 for GitHub Code Scanning
 compose-guard ./stacks --ignore CG002,CG009 --format sarif --fail-on high > results.sarif
+
+# Self-contained HTML report (dark theme, no scripts, no external requests)
+compose-guard ./stacks --format html --fail-on none > report.html
 ```
 
 ### Docker (Non-Root Image from GHCR)
