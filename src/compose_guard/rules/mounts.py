@@ -1,0 +1,150 @@
+"""Host credential mounts and tmpfs hardening rules (CG024-CG025)."""
+
+from __future__ import annotations
+
+import posixpath
+import re
+from typing import Any
+
+from compose_guard.models import Finding, Severity
+
+CREDENTIAL_DIRS: frozenset[str] = frozenset({".ssh", ".aws", ".gnupg", ".kube"})
+CREDENTIAL_FILES: frozenset[str] = frozenset({"/etc/shadow", "/etc/gshadow", "/etc/passwd"})
+_DRIVE_RE = re.compile(r"^[A-Za-z]:(?=[\\/])")
+
+
+def _split_mount(raw: str) -> list[str]:
+    """Split "source:target[:mode]", keeping "${VAR:-x}" and Windows drive letters whole."""
+    drive = _DRIVE_RE.match(raw)
+    prefix = drive.group(0) if drive else ""
+    parts = [prefix]
+    depth = 0
+    for index in range(len(prefix), len(raw)):
+        char = raw[index]
+        if char == "{" and index and raw[index - 1] == "$":
+            depth += 1
+        elif char == "}" and depth:
+            depth -= 1
+        if char == ":" and not depth:
+            parts.append("")
+        else:
+            parts[-1] += char
+    return parts
+
+
+def _is_credential_path(source: str) -> bool:
+    path = posixpath.normpath(source.strip().replace("\\", "/"))
+    if path.startswith("//"):
+        path = path[1:]
+    if path in CREDENTIAL_FILES:
+        return True
+    segments = path.split("/")
+    if CREDENTIAL_DIRS.intersection(segments):
+        return True
+    # The Docker client directory holds registry credentials in config.json. A project's own
+    # relative "./.docker" folder is not that directory.
+    if segments[-2:] == [".docker", "config.json"]:
+        return True
+    rooted = path.startswith(("/", "~", "$")) or bool(_DRIVE_RE.match(path))
+    return rooted and segments[-1] == ".docker"
+
+
+def _credential_mount(vol: Any) -> str | None:
+    """Return the host source when a bind mount exposes credentials (':ro' included)."""
+    if isinstance(vol, str):
+        parts = _split_mount(vol.strip())
+        if len(parts) < 2:
+            return None
+        source = parts[0].strip()
+    elif isinstance(vol, dict):
+        if str(vol.get("type", "bind")).strip().lower() != "bind":
+            return None
+        source = str(vol.get("source", "")).strip()
+    else:
+        return None
+    # A bare word is a named volume, not a host path.
+    if not source.startswith(("/", ".", "~", "$")) and not _DRIVE_RE.match(source):
+        return None
+    return source if _is_credential_path(source) else None
+
+
+def _hardened_tmpfs_options(options: str) -> bool:
+    """True when noexec and nosuid are both set and not overridden later by exec/suid."""
+    state = {"exec": False, "suid": False}
+    declared: set[str] = set()
+    for option in options.lower().split(","):
+        name = option.strip()
+        base = name.removeprefix("no")
+        if base in state:
+            state[base] = not name.startswith("no")
+            declared.add(base)
+    return declared == set(state) and not any(state.values())
+
+
+def _weak_tmpfs_mounts(cfg: dict[str, Any]) -> list[str]:
+    weak: list[str] = []
+    raw = cfg.get("tmpfs")
+    entries = [raw] if isinstance(raw, str) else raw if isinstance(raw, list) else []
+    for entry in entries:
+        parts = _split_mount(str(entry).strip())
+        target = parts[0].strip()
+        # A whole-value "${TMPFS}" is externalized: nothing to evaluate.
+        if not target or (len(parts) == 1 and target.startswith("$") and "/" not in target):
+            continue
+        if not _hardened_tmpfs_options(",".join(parts[1:])):
+            weak.append(target)
+    volumes = cfg.get("volumes")
+    if isinstance(volumes, list):
+        # The long volume syntax has no way to pass mount flags.
+        weak.extend(
+            str(vol.get("target", "")).strip() or "<unknown>"
+            for vol in volumes
+            if isinstance(vol, dict) and str(vol.get("type", "")).strip().lower() == "tmpfs"
+        )
+    return sorted(set(weak))
+
+
+def check_mount_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
+    """Evaluate CG024 and CG025 for a single service."""
+    findings: list[Finding] = []
+
+    volumes = cfg.get("volumes")
+    exposed = (
+        sorted({m for v in volumes if (m := _credential_mount(v)) is not None})
+        if isinstance(volumes, list)
+        else []
+    )
+    if exposed:
+        findings.append(
+            Finding(
+                rule_id="CG024",
+                severity=Severity.CRITICAL,
+                service=service,
+                title="Host credentials mounted into container",
+                detail=(
+                    f"Credential paths mounted: {', '.join(exposed)}. Read-only mounts still "
+                    "let a compromised container copy them."
+                ),
+                remediation="Remove the mount; pass a scoped secret through 'secrets:' instead.",
+                reference="CWE-200",
+            )
+        )
+
+    weak = _weak_tmpfs_mounts(cfg)
+    if weak:
+        findings.append(
+            Finding(
+                rule_id="CG025",
+                severity=Severity.LOW,
+                service=service,
+                title="tmpfs mount without noexec and nosuid",
+                detail=(
+                    f"Flags not declared for: {', '.join(weak)}. Docker Engine adds them by "
+                    "default; declaring them does not depend on the runtime."
+                ),
+                remediation="Use the short 'tmpfs' syntax with '<path>:noexec,nosuid'.",
+                reference="CIS Docker Benchmark 5.12",
+            )
+        )
+
+    return findings

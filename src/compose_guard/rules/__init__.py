@@ -7,6 +7,7 @@ from pathlib import Path
 from compose_guard.models import SEVERITY_RANK, Finding, ScanReport
 from compose_guard.parser import load_compose_file
 from compose_guard.rules.exposure import check_exposure_rules
+from compose_guard.rules.mounts import check_mount_rules
 from compose_guard.rules.privilege import check_privilege_rules
 from compose_guard.rules.runtime import check_runtime_rules
 
@@ -39,6 +40,8 @@ RULE_CATALOG: tuple[dict[str, str], ...] = (
     _r("CG021", "LOW", "Missing container CPU limit", "CIS 5.11"),
     _r("CG022", "HIGH", "Privileged supplementary group", "CWE-250"),
     _r("CG023", "LOW", "Unbounded container logging", "CIS 5.x"),
+    _r("CG024", "CRITICAL", "Host credential mount", "CWE-200"),
+    _r("CG025", "LOW", "tmpfs without noexec/nosuid", "CIS 5.12"),
 )
 
 
@@ -61,6 +64,7 @@ def scan_compose_file(
         raw_findings.extend(check_privilege_rules(service_name, service_cfg))
         raw_findings.extend(check_exposure_rules(service_name, service_cfg))
         raw_findings.extend(check_runtime_rules(service_name, service_cfg))
+        raw_findings.extend(check_mount_rules(service_name, service_cfg))
         excluded = global_ignored | svc_ignored.get(service_name, set())
         findings.extend(f for f in raw_findings if f.rule_id not in excluded)
 
