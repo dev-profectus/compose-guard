@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 ### Added
-- **CG024** (`CRITICAL`, CWE-200): bind mounts that expose host credentials, read-only included (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`/`config.json`, `/etc/shadow`, `/etc/gshadow`, `/etc/passwd`).
+- **CG024** (`CRITICAL`, CWE-200): bind mounts that expose host credentials, read-only included (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`/`config.json`, `/etc/shadow`, `/etc/gshadow`, `/etc/passwd`), and mounts of `/`, `/etc`, `/root`, `/home` or a whole user home. A writable `/`, `/etc` or `/root` now raises both `CG013` and `CG024`.
 - **CG025** (`LOW`, CIS Docker 5.12): `tmpfs` mounts that do not declare both `noexec` and `nosuid`.
 - **`--format html`:** self-contained report with score, severity counts, findings per service and recommendations. All values are HTML-escaped and a restrictive Content-Security-Policy is set.
 

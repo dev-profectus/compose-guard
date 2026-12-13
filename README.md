@@ -36,7 +36,7 @@
 | **`CG021`** | `LOW` | Missing CPU limit (`cpus` / `deploy.resources.limits.cpus` / `cpu_quota`; `cpu_shares` is only a weight) | CIS Docker 5.11 |
 | **`CG022`** | `HIGH` | `group_add` with a privileged host group (`root`, `0`, `docker`, `wheel`, `sudo`, `disk`, `shadow`, `adm`) | CWE-250 |
 | **`CG023`** | `LOW` | Unbounded logs: no `logging.options.max-size` (`max-file` alone does not rotate). Driver `none` and external drivers (`syslog`, `journald`, `fluentd`, …) are exempt | CIS Docker 5.x |
-| **`CG024`** | `CRITICAL` | Host credentials mounted, even `:ro` (`.ssh`, `.aws`, `.gnupg`, `.kube`, the user's `.docker` or its `config.json`, `/etc/shadow`, `/etc/gshadow`, `/etc/passwd`). Parent directories such as `/root` are not matched | CWE-200 |
+| **`CG024`** | `CRITICAL` | Host credentials mounted, even `:ro` (`.ssh`, `.aws`, `.gnupg`, `.kube`, the user's `.docker` or its `config.json`, `/etc/shadow`, `/etc/gshadow`, `/etc/passwd`), or a tree that contains them (`/`, `/etc`, `/root`, `/home`, a whole user home such as `~`, `${HOME}` or `/home/<user>`). Other subdirectories (`/etc/localtime`, `~/project`) are fine. A writable `/`, `/etc` or `/root` also raises `CG013` | CWE-200 |
 | **`CG025`** | `LOW` | `tmpfs` without explicit `noexec` and `nosuid`. Docker Engine sets both by default; the rule asks for them to be declared. Long-syntax `type: tmpfs` volumes cannot declare flags, so use the short `tmpfs:` form | CIS Docker 5.12 |
 
 ---

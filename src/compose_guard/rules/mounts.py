@@ -11,6 +11,12 @@ from compose_guard.models import Finding, Severity
 CREDENTIAL_DIRS: frozenset[str] = frozenset({".ssh", ".aws", ".gnupg", ".kube"})
 CREDENTIAL_FILES: frozenset[str] = frozenset({"/etc/shadow", "/etc/gshadow", "/etc/passwd"})
 _DRIVE_RE = re.compile(r"^[A-Za-z]:(?=[\\/])")
+# Directories that hold credentials somewhere below them; their other subdirectories are fine.
+CREDENTIAL_TREES: frozenset[str] = frozenset({"/", "/etc", "/root", "/home", "/Users"})
+# A whole user home, however it is written.
+_HOME_DIR_RE = re.compile(
+    r"~|\$HOME|\$\{HOME(?::?[-?][^}]*)?\}|(?:[A-Za-z]:)?/(?:home|Users)(?:/[^/]+)?"
+)
 
 
 def _split_mount(raw: str) -> list[str]:
@@ -36,7 +42,7 @@ def _is_credential_path(source: str) -> bool:
     path = posixpath.normpath(source.strip().replace("\\", "/"))
     if path.startswith("//"):
         path = path[1:]
-    if path in CREDENTIAL_FILES:
+    if path in CREDENTIAL_FILES or path in CREDENTIAL_TREES or _HOME_DIR_RE.fullmatch(path):
         return True
     segments = path.split("/")
     if CREDENTIAL_DIRS.intersection(segments):
