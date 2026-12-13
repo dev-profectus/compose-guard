@@ -19,6 +19,10 @@ services:
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     ports:
       - "127.0.0.1:8080:80"
@@ -73,6 +77,10 @@ services:
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true
@@ -138,6 +146,10 @@ services:
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true
@@ -163,4 +175,4 @@ def test_cli_list_rules_text_and_json(capsys) -> None:
     rc_json = main(["--list-rules", "--format", "json"])
     payload = json.loads(capsys.readouterr().out)
     assert rc_json == 0
-    assert len(payload["rules"]) == 21
+    assert len(payload["rules"]) == 23

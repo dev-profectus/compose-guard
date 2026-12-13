@@ -1,4 +1,4 @@
-"""Runtime isolation, resource limit, and healthcheck rules (CG009-CG012, CG016-CG019, CG021)."""
+"""Runtime isolation, resource, logging and healthcheck rules (CG009-CG023 subset)."""
 
 from __future__ import annotations
 
@@ -129,8 +129,34 @@ def _has_healthcheck(cfg: dict[str, Any]) -> bool:
     return hc.get("disable") is not True
 
 
+# Drivers that hand logs to an external daemon or service: Compose cannot rotate them and
+# rejects 'max-size' for them, so the rule does not apply.
+EXTERNAL_LOG_DRIVERS: frozenset[str] = frozenset(
+    {"syslog", "journald", "gelf", "fluentd", "awslogs", "splunk", "etwlogs", "gcplogs"}
+)
+_UNLIMITED_SIZE_RE = re.compile(r"^(?:-\d.*|0+(?:\.0*)?\s*[kmg]?b?)$", re.IGNORECASE)
+
+
+def _has_bounded_logging(cfg: dict[str, Any]) -> bool:
+    """True when logs cannot grow without limit on the host disk.
+
+    Only 'max-size' enables rotation; 'max-file' on its own is ignored by Docker.
+    """
+    logging_cfg = cfg.get("logging")
+    if not isinstance(logging_cfg, dict):
+        return False
+    driver = str(logging_cfg.get("driver") or "").strip().lower()
+    if driver == "none" or driver in EXTERNAL_LOG_DRIVERS:
+        return True
+    options = logging_cfg.get("options")
+    if not isinstance(options, dict):
+        return False
+    size = str(options.get("max-size") or "").strip()
+    return bool(size) and not _UNLIMITED_SIZE_RE.match(size)
+
+
 def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
-    """Evaluate CG009-CG012, CG016-CG019 and CG021 runtime hardening rules for a single service."""
+    """Evaluate CG009-CG012, CG016-CG019, CG021 and CG023 for a single service."""
     findings: list[Finding] = []
 
     # CG009: Writable root filesystem
@@ -276,6 +302,20 @@ def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 detail="Without a CPU limit, one container can starve every other workload.",
                 remediation="Set 'cpus' or 'deploy.resources.limits.cpus' for the service.",
                 reference="CIS Docker Benchmark 5.11",
+            )
+        )
+
+    # CG023: Unbounded container logs
+    if not _has_bounded_logging(cfg):
+        findings.append(
+            Finding(
+                rule_id="CG023",
+                severity=Severity.LOW,
+                service=service,
+                title="Unbounded container logging",
+                detail="Logs without rotation can fill the host disk and stop other services.",
+                remediation="Set 'logging.options.max-size' (and 'max-file'), or driver 'none'.",
+                reference="CIS Docker Benchmark 5.x",
             )
         )
 

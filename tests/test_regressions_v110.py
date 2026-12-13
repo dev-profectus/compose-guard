@@ -22,6 +22,10 @@ HARDENED_SERVICE = """    image: nginx:1.27.3
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true

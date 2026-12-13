@@ -27,8 +27,14 @@ def _capabilities(raw: object) -> set[str]:
     return {c.strip().upper().removeprefix("CAP_") for c in normalize_str_list(raw)}
 
 
+# Host groups that grant root-equivalent access to files, devices or the container runtime.
+PRIVILEGED_GROUPS: frozenset[str] = frozenset(
+    {"0", "root", "docker", "wheel", "sudo", "disk", "shadow", "adm"}
+)
+
+
 def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
-    """Evaluate CG001-CG004, CG014-CG015 and CG020 privilege rules for a single service."""
+    """Evaluate CG001-CG004, CG014-CG015, CG020 and CG022 privilege rules for a single service."""
     findings: list[Finding] = []
 
     # CG001: privileged: true
@@ -147,6 +153,23 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 detail="Without 'cap_drop: [ALL]' the container keeps the default capability set.",
                 remediation="Add 'cap_drop: [ALL]' and re-add only required caps with 'cap_add'.",
                 reference="CIS Docker Benchmark 5.3",
+            )
+        )
+
+    # CG022: supplementary membership in a privileged host group
+    group_add = cfg.get("group_add")
+    groups = group_add if isinstance(group_add, list) else []
+    risky_groups = sorted({str(g).strip().lower() for g in groups} & PRIVILEGED_GROUPS)
+    if risky_groups:
+        findings.append(
+            Finding(
+                rule_id="CG022",
+                severity=Severity.HIGH,
+                service=service,
+                title="Privileged host group added to the container",
+                detail=f"'group_add' grants privileged groups: {', '.join(risky_groups)}.",
+                remediation="Remove it from 'group_add' or use a dedicated unprivileged GID.",
+                reference="CWE-250",
             )
         )
 

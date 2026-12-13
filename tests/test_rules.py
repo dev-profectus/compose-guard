@@ -23,6 +23,10 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     environment:
       APP_TOKEN: ${APP_TOKEN}
@@ -72,7 +76,7 @@ def test_vulnerable_compose_triggers_all_12_rules_cg018_and_cg020(tmp_path: Path
     report = scan_compose_file(compose)
     rule_ids = {f.rule_id for f in report.findings}
 
-    assert rule_ids == {f"CG{i:03d}" for i in range(1, 13)} | {"CG018", "CG020", "CG021"}
+    assert rule_ids == {f"CG{i:03d}" for i in range(1, 13)} | {"CG018", "CG020", "CG021", "CG023"}
     assert report.score == 0
     assert report.grade == "F"
     assert report.has_at_least(Severity.CRITICAL)
@@ -102,6 +106,10 @@ services:
     security_opt:
       - no-new-privileges:true
     cap_drop: [all]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     deploy:
       resources:
@@ -131,6 +139,10 @@ services:
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true
@@ -155,6 +167,10 @@ services:
     mem_limit: 256m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true
@@ -183,6 +199,10 @@ services:
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true
@@ -209,6 +229,10 @@ services:
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true
@@ -234,6 +258,10 @@ services:
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true
@@ -258,6 +286,10 @@ services:
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true
@@ -270,6 +302,10 @@ services:
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true
@@ -296,6 +332,10 @@ services:
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true
@@ -321,6 +361,10 @@ services:
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     cpus: "0.5"
     security_opt:
       - no-new-privileges:true
