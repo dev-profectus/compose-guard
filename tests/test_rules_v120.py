@@ -18,6 +18,7 @@ HARDENED_SERVICE = """    image: nginx:1.27.3
     mem_limit: 128m
     pids_limit: 100
     cap_drop: [ALL]
+    cpus: "0.5"
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -26,6 +27,7 @@ HARDENED_SERVICE = """    image: nginx:1.27.3
 
 # Same service without pids_limit / cap_drop, so CG018 and CG020 can be exercised in isolation.
 BASE_SERVICE = """    image: nginx:1.27.3
+    cpus: "0.5"
     read_only: true
     mem_limit: 128m
     security_opt:
@@ -207,6 +209,7 @@ def test_cg020_and_cg003_are_independent(tmp_path: Path) -> None:
 # --- SARIF 2.1.0 and --list-rules --------------------------------------------------------
 
 ALL_NEW_RULES_SERVICE = """    image: nginx:1.27.3
+    cpus: "0.5"
     read_only: true
     mem_limit: 128m
     security_opt:
@@ -276,7 +279,7 @@ def test_list_rules_json_matches_findings(capsys) -> None:
     assert main(["--list-rules", "--format", "json"]) == 0
     rules = {r["id"]: r for r in json.loads(capsys.readouterr().out)["rules"]}
 
-    assert [r["id"] for r in RULE_CATALOG] == [f"CG{i:03d}" for i in range(1, 21)]
+    assert [r["id"] for r in RULE_CATALOG] == [f"CG{i:03d}" for i in range(1, 22)]
     for rule_id, (severity, reference, _score, _level) in NEW_RULES.items():
         assert rules[rule_id]["severity"] == severity.value
         assert rules[rule_id]["reference"] == "CIS " + reference.rsplit(" ", 1)[1]

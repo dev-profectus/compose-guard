@@ -1,4 +1,4 @@
-"""Runtime isolation, resource limit, and healthcheck rules (CG009-CG012, CG016-CG019)."""
+"""Runtime isolation, resource limit, and healthcheck rules (CG009-CG012, CG016-CG019, CG021)."""
 
 from __future__ import annotations
 
@@ -79,6 +79,36 @@ def _positive_pids(value: Any) -> bool:
         return text.startswith("$")
 
 
+def _positive_cpus(value: Any) -> bool:
+    """True when a CPU cap is set and bounded (Docker treats 0 as unlimited)."""
+    if value is None or isinstance(value, bool):
+        return False
+    if isinstance(value, int | float):
+        return value > 0
+    text = str(value).strip()
+    if not text:
+        return False
+    try:
+        return float(text) > 0
+    except ValueError:
+        # Unresolved interpolation such as "${CPU_LIMIT}": the value is externalized.
+        return text.startswith("$")
+
+
+def _has_cpu_limit(cfg: dict[str, Any]) -> bool:
+    # cpu_shares is only a relative weight and cpu_count is Windows-only: neither is a cap.
+    if _positive_cpus(cfg.get("cpus")) or _positive_cpus(cfg.get("cpu_quota")):
+        return True
+    deploy = cfg.get("deploy")
+    if isinstance(deploy, dict):
+        resources = deploy.get("resources")
+        if isinstance(resources, dict):
+            limits = resources.get("limits")
+            if isinstance(limits, dict) and _positive_cpus(limits.get("cpus")):
+                return True
+    return False
+
+
 def _has_pids_limit(cfg: dict[str, Any]) -> bool:
     if _positive_pids(cfg.get("pids_limit")):
         return True
@@ -100,7 +130,7 @@ def _has_healthcheck(cfg: dict[str, Any]) -> bool:
 
 
 def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
-    """Evaluate CG009-CG012 and CG016-CG019 runtime hardening rules for a single service."""
+    """Evaluate CG009-CG012, CG016-CG019 and CG021 runtime hardening rules for a single service."""
     findings: list[Finding] = []
 
     # CG009: Writable root filesystem
@@ -232,6 +262,20 @@ def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 detail=f"Service tunes sensitive kernel parameters: {', '.join(risky_sysctls)}.",
                 remediation="Remove the 'sysctls' override or limit it to safe namespaced keys.",
                 reference="CIS Docker Benchmark 5.2",
+            )
+        )
+
+    # CG021: Missing CPU limit
+    if not _has_cpu_limit(cfg):
+        findings.append(
+            Finding(
+                rule_id="CG021",
+                severity=Severity.LOW,
+                service=service,
+                title="Missing container CPU limit",
+                detail="Without a CPU limit, one container can starve every other workload.",
+                remediation="Set 'cpus' or 'deploy.resources.limits.cpus' for the service.",
+                reference="CIS Docker Benchmark 5.11",
             )
         )
 

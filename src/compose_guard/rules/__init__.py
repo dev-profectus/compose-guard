@@ -36,6 +36,7 @@ RULE_CATALOG: tuple[dict[str, str], ...] = (
     _r("CG018", "LOW", "Missing container PIDs limit", "CIS 5.28"),
     _r("CG019", "HIGH", "Dangerous kernel sysctls", "CIS 5.2"),
     _r("CG020", "MEDIUM", "Missing cap_drop ALL", "CIS 5.3"),
+    _r("CG021", "LOW", "Missing container CPU limit", "CIS 5.11"),
 )
 
 
