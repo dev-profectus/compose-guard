@@ -1,6 +1,6 @@
 # compose-guard
 
-> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG020`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON reports, accepted-risk suppression, and a non-root GHCR container image.
+> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG023`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON reports, accepted-risk suppression, and a non-root GHCR container image.
 
 [![CI & Security](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -9,7 +9,7 @@
 
 ---
 
-## Security Rules (`CG001–CG020`)
+## Security Rules (`CG001–CG023`)
 
 | Rule | Severity | Check | Reference |
 | :--- | :--- | :--- | :--- |
@@ -33,6 +33,9 @@
 | **`CG018`** | `LOW` | Missing PIDs limit (`pids_limit` / `deploy.resources.limits.pids`; `0` and `-1` count as unlimited) — fork bomb protection | CIS Docker 5.28 |
 | **`CG019`** | `HIGH` | Dangerous kernel `sysctls` (`kernel.*`, `fs.*`, `vm.*`, `net.core.*`, IP forwarding), list or map syntax | CIS Docker 5.2 |
 | **`CG020`** | `MEDIUM` | Missing `cap_drop: [ALL]` (case-insensitive) — least privilege for Linux capabilities | CIS Docker 5.3 |
+| **`CG021`** | `LOW` | Missing CPU limit (`cpus` / `deploy.resources.limits.cpus` / `cpu_quota`; `cpu_shares` is only a weight) | CIS Docker 5.11 |
+| **`CG022`** | `HIGH` | `group_add` with a privileged host group (`root`, `0`, `docker`, `wheel`, `sudo`, `disk`, `shadow`, `adm`) | CWE-250 |
+| **`CG023`** | `LOW` | Unbounded logs: no `logging.options.max-size` (`max-file` alone does not rotate). Driver `none` and external drivers (`syslog`, `journald`, `fluentd`, …) are exempt | CIS Docker 5.x |
 
 ---
 
@@ -67,7 +70,7 @@ min_score: 85
 
 ### Reusable GitHub Action
 ```yaml
-- uses: dev-profectus/compose-guard@v1.2.0
+- uses: dev-profectus/compose-guard@v1.3.0
   with:
     target: scripts
     format: markdown

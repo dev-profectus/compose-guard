@@ -50,7 +50,7 @@ def _rule_ids(path: Path) -> set[str]:
 def test_version_is_consistent_across_package_and_action() -> None:
     pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     action = (REPO_ROOT / "action.yml").read_text(encoding="utf-8")
-    assert __version__ == "1.2.0"
+    assert __version__ == "1.3.0"
     assert pyproject["project"]["version"] == __version__
     assert f"ghcr.io/dev-profectus/compose-guard:{__version__}" in action
 
@@ -78,7 +78,7 @@ def test_cli_multiple_clean_files_pass(tmp_path: Path, capsys) -> None:
 
 def test_pre_commit_hook_metadata() -> None:
     hook = (REPO_ROOT / ".pre-commit-hooks.yaml").read_text(encoding="utf-8")
-    assert "CG001-CG020" in hook
+    assert "CG001-CG023" in hook
     assert "compose-guard" in hook
 
 

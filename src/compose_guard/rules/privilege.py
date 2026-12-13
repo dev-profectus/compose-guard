@@ -1,4 +1,4 @@
-"""Privilege escalation and container runtime hardening rules (CG001-CG004, CG014-CG015, CG020)."""
+"""Privilege escalation and runtime hardening rules (CG001-CG004, CG014-CG015, CG020, CG022)."""
 
 from __future__ import annotations
 

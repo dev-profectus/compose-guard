@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.3.0] - 2026-12-13
+### Added
+- **CG021** (`LOW`, CIS Docker 5.11): services without a CPU cap (`cpus`, `deploy.resources.limits.cpus` or `cpu_quota`). `0`, reservations and `cpu_shares` do not count.
+- **CG022** (`HIGH`, CWE-250): `group_add` with a privileged host group (`root`, `0`, `docker`, `wheel`, `sudo`, `disk`, `shadow`, `adm`).
+- **CG023** (`LOW`, CIS Docker 5.x): container logs without `logging.options.max-size`. Driver `none` and drivers that ship logs elsewhere (`syslog`, `journald`, `gelf`, `fluentd`, `awslogs`, `splunk`, `etwlogs`, `gcplogs`) are exempt, since Docker rejects `max-size` for them.
+- **Tests:** 61 new cases covering positive/negative matches, Compose v2/v3 and unversioned files, SARIF 2.1.0 export and `--list-rules`.
+### Changed
+- Hardened services now need a CPU limit and log rotation to score 100; existing compose files may report new `LOW` findings (suppress with `--ignore` or `.compose-guard.yml` if accepted).
+- Version bumped to 1.3.0 (`pyproject.toml`, `__version__`, Action image `ghcr.io/dev-profectus/compose-guard:1.3.0`).
+
 ## [1.2.0] - 2026-12-12
 ### Added
 - **CG018** (`LOW`, CIS Docker 5.28): flags services without a PIDs limit (`pids_limit` or `deploy.resources.limits.pids`), preventing fork bombs from exhausting the host process table. `0`, `-1`, booleans and reservations do not count as a limit; `${VAR}` interpolation is treated as externalized.
