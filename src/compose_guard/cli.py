@@ -9,6 +9,7 @@ from pathlib import Path
 
 from compose_guard import __version__
 from compose_guard.config import ConfigError, GuardConfig, discover_config, load_config
+from compose_guard.html_report import reports_to_html
 from compose_guard.models import ScanReport, Severity
 from compose_guard.parser import ComposeParseError
 from compose_guard.rules import RULE_CATALOG, scan_compose_file
@@ -94,9 +95,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--format",
-        choices=("text", "json", "sarif", "markdown"),
+        choices=("text", "json", "sarif", "markdown", "html"),
         default="text",
-        help="Output format: text, json, sarif, or markdown (default: text).",
+        help="Output format: text, json, sarif, markdown, or html (default: text).",
     )
     parser.add_argument(
         "--config",
@@ -206,6 +207,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(reports_to_sarif(reports), indent=2))
     elif args.format == "markdown":
         print(format_markdown_report(reports))
+    elif args.format == "html":
+        print(reports_to_html(reports))
     else:
         print(format_text_report(reports))
 
