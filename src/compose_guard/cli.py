@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 from compose_guard import __version__
@@ -76,6 +77,21 @@ def format_markdown_report(reports: list[ScanReport]) -> str:
     return "\n".join(lines).rstrip()
 
 
+def format_summary_report(reports: list[ScanReport]) -> str:
+    """Render one line per scanned file: score, grade and findings per severity."""
+    lines: list[str] = []
+    for report in reports:
+        counts = Counter(f.severity for f in report.findings)
+        # A file name with line breaks or escape codes must not forge extra lines in CI logs.
+        target = "".join(ch if ch.isprintable() else "?" for ch in report.target)
+        lines.append(
+            f"{target}: {report.score}/100 {report.grade} "
+            f"C={counts[Severity.CRITICAL]} H={counts[Severity.HIGH]} "
+            f"M={counts[Severity.MEDIUM]} L={counts[Severity.LOW]}"
+        )
+    return "\n".join(lines)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compose-guard",
@@ -93,11 +109,19 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="List all active CIS/CWE security rules and exit.",
     )
-    parser.add_argument(
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
         "--format",
-        choices=("text", "json", "sarif", "markdown", "html"),
+        choices=("text", "json", "sarif", "markdown", "html", "summary"),
         default="text",
-        help="Output format: text, json, sarif, markdown, or html (default: text).",
+        help="Output format: text, json, sarif, markdown, html, or summary (default: text).",
+    )
+    output.add_argument(
+        "--summary",
+        dest="format",
+        action="store_const",
+        const="summary",
+        help="One line per file (score, grade, C/H/M/L counts); same as --format summary.",
     )
     parser.add_argument(
         "--config",
@@ -209,6 +233,8 @@ def main(argv: list[str] | None = None) -> int:
         print(format_markdown_report(reports))
     elif args.format == "html":
         print(reports_to_html(reports))
+    elif args.format == "summary":
+        print(format_summary_report(reports))
     else:
         print(format_text_report(reports))
 
