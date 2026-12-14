@@ -10,7 +10,7 @@ inputs:
     required: false
     default: "."
   format:
-    description: "Output format (text, json, sarif, markdown)"
+    description: "Output format (text, json, sarif, markdown, html, summary)"
     required: false
     default: "markdown"
   ignore:
@@ -44,7 +44,7 @@ runs:
           ARGS+=("--min-score" "${{ inputs.min-score }}")
         fi
         set +e
-        OUTPUT=$(docker run --rm -v "${{ github.workspace }}:/scan:ro" ghcr.io/dev-profectus/compose-guard:1.3.0 "${ARGS[@]}")
+        OUTPUT=$(docker run --rm -v "${{ github.workspace }}:/scan:ro" ghcr.io/dev-profectus/compose-guard:1.4.0 "${ARGS[@]}")
         RC=$?
         set -e
         echo "$OUTPUT"

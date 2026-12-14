@@ -55,6 +55,10 @@ compose-guard ./stacks --ignore CG002,CG009 --format sarif --fail-on high > resu
 
 # Self-contained HTML report (dark theme, no scripts, no external requests)
 compose-guard ./stacks --format html --fail-on none > report.html
+
+# Monorepos: one line per Compose file (score, grade, findings per severity)
+compose-guard ./stacks --summary
+# stacks/media/compose.yml: 75/100 B C=1 H=0 M=0 L=0
 ```
 
 ### Docker (Non-Root Image from GHCR)
@@ -75,7 +79,7 @@ min_score: 85
 
 ### Reusable GitHub Action
 ```yaml
-- uses: dev-profectus/compose-guard@v1.3.0
+- uses: dev-profectus/compose-guard@v1.4.0
   with:
     target: scripts
     format: markdown

@@ -1,10 +1,16 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.4.0] - 2026-12-14
 ### Added
+- **`--summary`** (or `--format summary`): one line per scanned file with score, grade and `C`/`H`/`M`/`L` counts. Exit codes, `--fail-on` and `--min-score` behave as with the other formats.
 - **CG024** (`CRITICAL`, CWE-200): bind mounts that expose host credentials, read-only included (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`/`config.json`, `/etc/shadow`, `/etc/gshadow`, `/etc/passwd`), and mounts of `/`, `/etc`, `/root`, `/home` or a whole user home. A writable `/`, `/etc` or `/root` now raises both `CG013` and `CG024`.
 - **CG025** (`LOW`, CIS Docker 5.12): `tmpfs` mounts that do not declare both `noexec` and `nosuid`.
 - **`--format html`:** self-contained report with score, severity counts, findings per service and recommendations. All values are HTML-escaped and a restrictive Content-Security-Policy is set.
+- **Tests:** cases for CG024, CG025, the HTML report and the summary output.
+### Changed
+- Version bumped to 1.4.0 (`pyproject.toml`, `__version__`, Action image `ghcr.io/dev-profectus/compose-guard:1.4.0`).
 
 ## [1.3.0] - 2026-12-13
 ### Added
