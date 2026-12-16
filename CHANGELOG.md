@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- **`--format markdown`:** adds findings per severity, and the table columns are now `Rule ID`, `Severity`, `Service` and `Message` (the reference moved into the message).
+### Fixed
+- Service names from the scanned file can no longer break the Markdown table, inject HTML or mention accounts in PR comments.
 
 ## [1.4.0] - 2026-12-14
 ### Added

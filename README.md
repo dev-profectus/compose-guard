@@ -61,6 +61,12 @@ compose-guard ./stacks --summary
 # stacks/media/compose.yml: 75/100 B C=1 H=0 M=0 L=0
 ```
 
+### GitHub Actions Step Summary
+```bash
+compose-guard docker-compose.yml --format markdown >> "$GITHUB_STEP_SUMMARY"
+```
+The report has the score and grade, the findings per severity and one table row per finding, with service names escaped so they cannot break the table. The exit code follows `--fail-on` and `--min-score`, and the summary is written even when the step fails. It also works as the body of a PR comment.
+
 ### Docker (Non-Root Image from GHCR)
 ```bash
 docker run --rm -v "$(pwd):/scan:ro" ghcr.io/dev-profectus/compose-guard:latest /scan/docker-compose.yml
