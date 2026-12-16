@@ -121,7 +121,7 @@ services:
 
     assert rc == 0
     assert "## compose-guard Security Report" in captured.out
-    assert "| `CRITICAL` | `CG001` |" in captured.out
+    assert "| CG001 | CRITICAL |" in captured.out
 
 
 def test_cli_config_file_per_service_ignore_and_min_score(tmp_path: Path, capsys) -> None:

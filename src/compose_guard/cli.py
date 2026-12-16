@@ -54,24 +54,42 @@ def format_text_report(reports: list[ScanReport]) -> str:
     return "\n".join(lines).rstrip()
 
 
+# Characters that would end a table cell, start formatting or open an HTML tag.
+_MARKDOWN_ESCAPES = str.maketrans(
+    {c: f"\\{c}" for c in "\\`*_[]|~"} | {"&": "&amp;", "<": "&lt;", ">": "&gt;"}
+)
+
+
+def _one_line(text: str) -> str:
+    return "".join(ch if ch.isprintable() else " " for ch in text)
+
+
+def _markdown_cell(text: str) -> str:
+    """Make untrusted text safe inside a table cell of a PR comment or Job Summary."""
+    # The zero-width space stops a service named "@someone" from notifying that account.
+    return _one_line(text).translate(_MARKDOWN_ESCAPES).replace("@", "@\u200b")
+
+
 def format_markdown_report(reports: list[ScanReport]) -> str:
     """Render GitHub-Flavored Markdown tables for PR comments and Job Summaries."""
     lines: list[str] = ["## compose-guard Security Report", ""]
     for report in reports:
-        lines.append(
-            f"### `{report.target}` — Score **{report.score}/100** (Grade **{report.grade}**)"
-        )
+        target = _one_line(report.target).replace("`", "'")
+        lines.append(f"### `{target}` — Score **{report.score}/100** (Grade **{report.grade}**)")
+        lines.append("")
+        counts = Counter(f.severity for f in report.findings)
+        lines.append(" · ".join(f"**{s.value}** {counts[s]}" for s in reversed(Severity)))
         lines.append("")
         if not report.findings:
             lines.append("No security issues detected.")
             lines.append("")
             continue
-        lines.append("| Severity | Rule | Service | Finding | Reference |")
-        lines.append("| :--- | :--- | :--- | :--- | :--- |")
+        lines.append("| Rule ID | Severity | Service | Message |")
+        lines.append("| :--- | :--- | :--- | :--- |")
         for f in report.findings:
             lines.append(
-                f"| `{f.severity.value}` | `{f.rule_id}` | `{f.service}` | "
-                f"{f.title} | {f.reference} |"
+                f"| {f.rule_id} | {f.severity.value} | {_markdown_cell(f.service)} | "
+                f"{_markdown_cell(f'{f.title} ({f.reference})')} |"
             )
         lines.append("")
     return "\n".join(lines).rstrip()
