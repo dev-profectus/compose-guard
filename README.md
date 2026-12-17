@@ -67,6 +67,39 @@ compose-guard docker-compose.yml --format markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 The report has the score and grade, the findings per severity and one table row per finding, with service names escaped so they cannot break the table. The exit code follows `--fail-on` and `--min-score`, and the summary is written even when the step fails. It also works as the body of a PR comment.
 
+For this Compose file:
+```yaml
+services:
+  web:
+    image: nginx:latest
+    privileged: true
+    ports:
+      - "8080:80"
+```
+`compose-guard docker-compose.yml --format markdown` prints the report below and exits with `1`, because the CRITICAL finding is at or above the default `--fail-on high`:
+```markdown
+## compose-guard Security Report
+
+### `docker-compose.yml` — Score **25/100** (Grade **F**)
+
+**CRITICAL** 1 · **HIGH** 0 · **MEDIUM** 4 · **LOW** 6
+
+| Rule ID | Severity | Service | Message |
+| :--- | :--- | :--- | :--- |
+| CG001 | CRITICAL | web | Container runs in privileged mode (CIS Docker Benchmark 5.4) |
+| CG004 | MEDIUM | web | Missing no-new-privileges security option (CIS Docker Benchmark 5.25) |
+| CG006 | MEDIUM | web | Port published on all network interfaces (CIS Docker Benchmark 5.13) |
+| CG009 | MEDIUM | web | Container root filesystem is writable (CIS Docker Benchmark 5.12) |
+| CG020 | MEDIUM | web | Default Linux capabilities not dropped (CIS Docker Benchmark 5.3) |
+| CG008 | LOW | web | Image uses mutable ':latest' or untagged reference (CWE-1104) |
+| CG010 | LOW | web | Missing container memory limit (CIS Docker Benchmark 5.10) |
+| CG012 | LOW | web | Missing container healthcheck (CIS Docker Benchmark 5.26) |
+| CG018 | LOW | web | Missing container PIDs limit (CIS Docker Benchmark 5.28) |
+| CG021 | LOW | web | Missing container CPU limit (CIS Docker Benchmark 5.11) |
+| CG023 | LOW | web | Unbounded container logging (CIS Docker Benchmark 5.x) |
+```
+A file with no findings keeps the score line and the per-severity counts and replaces the table with `No security issues detected.`
+
 ### Docker (Non-Root Image from GHCR)
 ```bash
 docker run --rm -v "$(pwd):/scan:ro" ghcr.io/dev-profectus/compose-guard:latest /scan/docker-compose.yml
