@@ -28,8 +28,32 @@ _FLOAT_RE = re.compile(
 )
 
 
+_MERGE_TAG = "tag:yaml.org,2002:merge"
+
+
 class ComposeLoader(yaml.SafeLoader):
-    """SafeLoader without YAML 1.1 sexagesimal (base-60) number resolution."""
+    """SafeLoader without YAML 1.1 sexagesimal (base-60) number resolution.
+
+    Duplicate keys are an error, as in Docker Compose: PyYAML would silently keep the last
+    one, so the scan could judge a different value from the one a reviewer reads first.
+    Keys brought in by a '<<' merge may still be overridden.
+    """
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        seen: set[tuple[str, str]] = set()
+        for key_node, _value in node.value:
+            if not isinstance(key_node, yaml.ScalarNode) or key_node.tag == _MERGE_TAG:
+                continue
+            key = (key_node.tag, key_node.value)
+            if key in seen:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    f"found duplicate key {key_node.value!r}",
+                    key_node.start_mark,
+                )
+            seen.add(key)
+        return super().construct_mapping(node, deep=deep)
 
 
 ComposeLoader.yaml_implicit_resolvers = {

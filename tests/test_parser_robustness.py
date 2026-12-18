@@ -57,3 +57,35 @@ def test_moderate_anchor_reuse_still_loads(tmp_path: Path) -> None:
     compose.write_text(_alias_bomb(12), encoding="utf-8")
     assert 2**13 < MAX_YAML_NODES
     assert set(load_compose_file(compose)) == {"web"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "services:\n  web:\n    image: nginx:1.27\n    privileged: true\n    privileged: false\n",
+        "services:\n  web:\n    image: a:1\n  web:\n    image: b:1\n",
+        "services: {}\nservices:\n  web:\n    privileged: true\n",
+    ],
+    ids=["service-key", "service-name", "top-level"],
+)
+def test_duplicate_keys_are_rejected_like_compose(tmp_path: Path, text: str) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(text, encoding="utf-8")
+    with pytest.raises(ComposeParseError, match="duplicate key"):
+        load_compose_file(compose)
+
+
+def test_merge_keys_may_still_be_overridden(tmp_path: Path) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        "x-base: &base\n  privileged: true\n  image: a:1\n"
+        "services:\n  web:\n    <<: *base\n    privileged: false\n",
+        encoding="utf-8",
+    )
+    assert load_compose_file(compose)["web"] == {"privileged": False, "image": "a:1"}
+
+
+def test_same_text_with_different_types_is_not_a_duplicate(tmp_path: Path) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text("services:\n  web:\n    sysctls:\n      1: a\n      '1': b\n", "utf-8")
+    assert load_compose_file(compose)["web"]["sysctls"] == {1: "a", "1": "b"}
