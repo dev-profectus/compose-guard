@@ -10,6 +10,7 @@ import pytest
 
 from compose_guard.cli import main
 from compose_guard.parser import MAX_YAML_NODES, ComposeParseError, load_compose_file
+from compose_guard.rules import scan_compose_file
 
 
 def _alias_bomb(levels: int, field: str = "security_opt") -> str:
@@ -124,5 +125,89 @@ def test_undecodable_files_are_a_clean_parse_error(tmp_path: Path, raw: bytes, c
     compose.write_bytes(raw)
     with pytest.raises(ComposeParseError, match="Failed to parse"):
         load_compose_file(compose)
+    assert main([str(compose)]) == 2
+    assert "Traceback" not in capsys.readouterr().err
+
+
+ODD_VALUES = [
+    "null",
+    "true",
+    "0",
+    "-1",
+    "3.5",
+    '""',
+    '":::"',
+    "[]",
+    "[null]",
+    "[1, [2]]",
+    "[{}]",
+    "{}",
+    "{a: null}",
+    "{a: [1]}",
+    "[{source: null, target: 5, type: null}]",
+    '["a=b", null, 5]',
+    "[{published: x, host_ip: null}]",
+    ".nan",
+]
+ODD_FIELDS = [
+    "ports",
+    "volumes",
+    "environment",
+    "security_opt",
+    "cap_add",
+    "cap_drop",
+    "devices",
+    "tmpfs",
+    "sysctls",
+    "group_add",
+    "logging",
+    "deploy",
+    "image",
+    "user",
+]
+
+
+@pytest.mark.parametrize("field", ODD_FIELDS)
+def test_unexpected_value_types_never_crash_a_scan(tmp_path: Path, field: str) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    services = "".join(
+        f"  s{i}:\n    image: nginx:1.27\n    {field}: {value}\n"
+        for i, value in enumerate(ODD_VALUES)
+    )
+    if field == "image":
+        services = services.replace("    image: nginx:1.27\n", "", len(ODD_VALUES))
+    compose.write_text(f"services:\n{services}", encoding="utf-8")
+    report = scan_compose_file(compose)
+    assert report.services_scanned == len(ODD_VALUES)
+    assert 0 <= report.score <= 100
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "\n\n", "# only a comment\n", "---\n", "...\n", "\ufeff"],
+    ids=["empty", "blank-lines", "comment", "document-start", "document-end", "bom-only"],
+)
+def test_empty_documents_exit_2_with_a_message(tmp_path: Path, text: str, capsys) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(text, encoding="utf-8")
+    assert main([str(compose)]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("Error:") and "Traceback" not in err
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "services:\n  web:\n    image: [unclosed\n",
+        "services:\n\tweb:\n    image: a:1\n",
+        "services:\n  web:\n    <<: *missing\n",
+        "x: &s scalar\nservices:\n  web:\n    <<: *s\n",
+        "services:\n  web: !!python/object/apply:os.system [id]\n",
+    ],
+    ids=["unclosed-flow", "tab-indent", "unknown-alias", "scalar-merge", "python-tag"],
+)
+def test_malformed_yaml_exits_2_without_traceback(tmp_path: Path, text: str, capsys) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(text, encoding="utf-8")
     assert main([str(compose)]) == 2
     assert "Traceback" not in capsys.readouterr().err
