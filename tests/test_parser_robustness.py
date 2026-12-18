@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import time
 from pathlib import Path
 
@@ -89,3 +90,39 @@ def test_same_text_with_different_types_is_not_a_duplicate(tmp_path: Path) -> No
     compose = tmp_path / "docker-compose.yml"
     compose.write_text("services:\n  web:\n    sysctls:\n      1: a\n      '1': b\n", "utf-8")
     assert load_compose_file(compose)["web"]["sysctls"] == {1: "a", "1": "b"}
+
+
+PRIVILEGED = "services:\n  web:\n    image: nginx:1.27\n    privileged: true\n"
+
+
+@pytest.mark.parametrize(
+    "encoding", ["utf-8", "utf-8-sig", "utf-16", "utf-16-le-bom", "utf-16-be-bom", "utf-32"]
+)
+def test_utf8_and_bom_marked_unicode_files_are_scanned(tmp_path: Path, encoding: str) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    if encoding.endswith("-bom"):
+        codec = encoding.removesuffix("-bom")
+        bom = codecs.BOM_UTF16_LE if codec == "utf-16-le" else codecs.BOM_UTF16_BE
+        compose.write_bytes(bom + PRIVILEGED.encode(codec))
+    else:
+        compose.write_bytes(PRIVILEGED.encode(encoding))
+    assert load_compose_file(compose)["web"]["privileged"] is True
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"services:\n  web:\n    image: caf\xe9:1\n",  # Latin-1
+        PRIVILEGED.encode("utf-16-le"),  # UTF-16 without a BOM
+        b"\xff\xfe\x00",  # truncated UTF-16
+        b"\x00\x01\x02\xff",
+    ],
+    ids=["latin-1", "utf-16-no-bom", "truncated-utf-16", "binary"],
+)
+def test_undecodable_files_are_a_clean_parse_error(tmp_path: Path, raw: bytes, capsys) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_bytes(raw)
+    with pytest.raises(ComposeParseError, match="Failed to parse"):
+        load_compose_file(compose)
+    assert main([str(compose)]) == 2
+    assert "Traceback" not in capsys.readouterr().err

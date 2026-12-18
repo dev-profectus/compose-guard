@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import re
 from pathlib import Path
 from typing import Any
@@ -102,12 +103,38 @@ def load_yaml_text(text: str) -> Any:
     return yaml.load(text, Loader=ComposeLoader)  # nosec B506 - SafeLoader subclass
 
 
+# Longest first: the UTF-32 LE BOM starts with the UTF-16 LE one.
+_BOMS = (
+    (codecs.BOM_UTF32_LE, "utf-32"),
+    (codecs.BOM_UTF32_BE, "utf-32"),
+    (codecs.BOM_UTF8, "utf-8-sig"),
+    (codecs.BOM_UTF16_LE, "utf-16"),
+    (codecs.BOM_UTF16_BE, "utf-16"),
+)
+
+
+def decode_compose_bytes(raw: bytes) -> str:
+    """Decode UTF-8, or UTF-16/32 when a BOM says so (as YAML and Compose accept).
+
+    Windows PowerShell 5.1 writes UTF-16 LE with a BOM through '>' and Out-File.
+    """
+    for bom, encoding in _BOMS:
+        if raw.startswith(bom):
+            return raw.decode(encoding)
+    return raw.decode("utf-8")
+
+
 def load_compose_file(path: Path) -> dict[str, dict[str, Any]]:
     """Load a compose file with a safe YAML loader and return its services mapping."""
     try:
-        raw_text = path.read_text(encoding="utf-8")
+        raw_text = decode_compose_bytes(path.read_bytes())
         data = load_yaml_text(raw_text)
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+    except UnicodeDecodeError as exc:
+        raise ComposeParseError(
+            f"Failed to parse {path}: not valid UTF-8 (or UTF-16/32 with a BOM) "
+            f"at byte {exc.start}."
+        ) from exc
+    except (OSError, yaml.YAMLError) as exc:
         raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
     except RecursionError as exc:
         raise ComposeParseError(f"Failed to parse {path}: YAML nesting too deep") from exc
