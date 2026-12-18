@@ -45,6 +45,34 @@ class ComposeParseError(ValueError):
     """Raised when a Docker Compose file cannot be parsed cleanly."""
 
 
+# Aliases are shared references: "a: &a [x, x]", "b: &b [*a, *a]"... loads instantly but
+# doubles at every level, and every rule that walks or str()s it would hang ("billion
+# laughs"). Real Compose files stay far below this; Compose itself rejects such aliasing.
+MAX_YAML_NODES = 200_000
+
+
+def _check_expanded_size(data: Any) -> None:
+    """Raise ComposeParseError when the document expands past MAX_YAML_NODES nodes.
+
+    Also stops self-referencing aliases, which would otherwise never end.
+    """
+    stack = [data]
+    visited = 0
+    while stack:
+        node = stack.pop()
+        visited += 1
+        if visited > MAX_YAML_NODES:
+            raise ComposeParseError(
+                f"YAML aliases expand to more than {MAX_YAML_NODES} nodes "
+                "(alias bomb or self-reference)."
+            )
+        if isinstance(node, dict):
+            stack.extend(node.keys())
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+
+
 def load_yaml_text(text: str) -> Any:
     """Parse YAML text with the Compose-compatible safe loader."""
     return yaml.load(text, Loader=ComposeLoader)  # nosec B506 - SafeLoader subclass
@@ -62,6 +90,10 @@ def load_compose_file(path: Path) -> dict[str, dict[str, Any]]:
 
     if not isinstance(data, dict):
         raise ComposeParseError(f"{path} does not contain a valid YAML mapping.")
+    try:
+        _check_expanded_size(data)
+    except ComposeParseError as exc:
+        raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
 
     services = data.get("services")
     if services is None:
