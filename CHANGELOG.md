@@ -7,6 +7,7 @@
 ### Changed
 - **`--format markdown`:** adds findings per severity, and the table columns are now `Rule ID`, `Severity`, `Service` and `Message` (the reference moved into the message).
 ### Fixed
+- **CG005** missed the runtime socket when its host directory was mounted (`/var/run:/var/run:ro`, `/run`, `/run/containerd`…); those mounts are now `CRITICAL` too.
 - Service names from the scanned file can no longer break the Markdown table, inject HTML or mention accounts in PR comments.
 
 ## [1.4.0] - 2026-12-14

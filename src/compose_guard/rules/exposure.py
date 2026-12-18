@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import posixpath
 import re
 from typing import Any
 
@@ -53,6 +54,14 @@ def _writable_sensitive_host_mount(vol: Any) -> str | None:
     return None
 
 
+# Host directories that hold a runtime socket: mounting them exposes the socket too.
+RUNTIME_SOCKET_DIRS = frozenset(
+    f"{run}{sub}"
+    for run in ("/run", "/var/run")
+    for sub in ("", "/docker", "/containerd", "/podman", "/crio", "/buildkit")
+)
+
+
 def _runtime_socket_mount(vol: Any) -> str | None:
     """Return the runtime socket path if the volume mounts one (read-only or not)."""
     if isinstance(vol, str):
@@ -67,7 +76,8 @@ def _runtime_socket_mount(vol: Any) -> str | None:
     for path in candidates:
         if RUNTIME_SOCKET_RE.search(path.rstrip("/")):
             return path
-    return None
+    source = posixpath.normpath(candidates[0]) if candidates[0].startswith("/") else ""
+    return candidates[0] if source in RUNTIME_SOCKET_DIRS else None
 
 
 def _env_literal(val: str) -> str | None:
