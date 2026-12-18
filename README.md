@@ -120,7 +120,7 @@ min_score: 85
 
 ### Reusable GitHub Action
 ```yaml
-- uses: dev-profectus/compose-guard@v1.4.0
+- uses: dev-profectus/compose-guard@v1.5.0
   with:
     target: scripts
     format: markdown
