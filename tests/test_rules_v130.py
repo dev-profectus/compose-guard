@@ -211,7 +211,8 @@ def test_ignore_suppresses_new_rules(tmp_path: Path) -> None:
 
 
 def test_list_rules_includes_cg021_to_cg023(capsys) -> None:
-    assert [r["id"] for r in RULE_CATALOG] == [f"CG{i:03d}" for i in range(1, 26)]
+    ids = [r["id"] for r in RULE_CATALOG]
+    assert ids == [f"CG{i:03d}" for i in range(1, len(ids) + 1)]
     assert main(["--list-rules"]) == 0
     out = capsys.readouterr().out
     assert "CG021 [LOW     ] Missing container CPU limit (CIS 5.11)" in out

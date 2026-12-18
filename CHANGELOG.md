@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- **CG026** (`MEDIUM`, CIS Docker 5.19): bind mounts with `shared` or `rshared` propagation, in the short syntax or in `bind.propagation`.
 ### Changed
 - **`--format markdown`:** adds findings per severity, and the table columns are now `Rule ID`, `Severity`, `Service` and `Message` (the reference moved into the message).
 ### Fixed

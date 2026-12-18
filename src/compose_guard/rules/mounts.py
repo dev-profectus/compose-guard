@@ -1,4 +1,4 @@
-"""Host credential mounts and tmpfs hardening rules (CG024-CG025)."""
+"""Host credential mounts, tmpfs hardening and mount propagation rules (CG024-CG026)."""
 
 from __future__ import annotations
 
@@ -110,8 +110,28 @@ def _weak_tmpfs_mounts(cfg: dict[str, Any]) -> list[str]:
     return sorted(set(weak))
 
 
+SHARED_PROPAGATION: frozenset[str] = frozenset({"shared", "rshared"})
+
+
+def _shared_propagation(vol: Any) -> str | None:
+    """Return the container target when a bind mount propagates mounts back to the host."""
+    if isinstance(vol, str):
+        parts = _split_mount(vol.strip())
+        if len(parts) < 3:
+            return None
+        options = {option.strip().lower() for option in parts[2].split(",")}
+        return parts[1].strip() or "<unknown>" if options & SHARED_PROPAGATION else None
+    if isinstance(vol, dict):
+        bind = vol.get("bind")
+        if not isinstance(bind, dict):
+            return None
+        mode = str(bind.get("propagation") or "").strip().lower()
+        return str(vol.get("target") or "<unknown>").strip() if mode in SHARED_PROPAGATION else None
+    return None
+
+
 def check_mount_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
-    """Evaluate CG024 and CG025 for a single service."""
+    """Evaluate CG024, CG025 and CG026 for a single service."""
     findings: list[Finding] = []
 
     volumes = cfg.get("volumes")
@@ -150,6 +170,27 @@ def check_mount_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 ),
                 remediation="Use the short 'tmpfs' syntax with '<path>:noexec,nosuid'.",
                 reference="CIS Docker Benchmark 5.12",
+            )
+        )
+
+    shared = (
+        sorted({m for v in volumes if (m := _shared_propagation(v)) is not None})
+        if isinstance(volumes, list)
+        else []
+    )
+    if shared:
+        findings.append(
+            Finding(
+                rule_id="CG026",
+                severity=Severity.MEDIUM,
+                service=service,
+                title="Bind mount with shared propagation",
+                detail=(
+                    f"Shared propagation on: {', '.join(shared)}. Mounts made inside the "
+                    "container appear on the host and in every container sharing that path."
+                ),
+                remediation="Drop 'shared'/'rshared'; use the default 'rprivate' (or 'rslave').",
+                reference="CIS Docker Benchmark 5.19",
             )
         )
 
