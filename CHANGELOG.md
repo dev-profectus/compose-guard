@@ -4,9 +4,13 @@
 ### Added
 - **CG026** (`MEDIUM`, CIS Docker 5.19): bind mounts with `shared` or `rshared` propagation, in the short syntax or in `bind.propagation`.
 - **CG027** (`MEDIUM`, CWE-400): `oom_kill_disable: true`; the finding says when no memory limit is set either.
+- **Tests:** parser robustness (alias bombs, duplicate keys, encodings, empty and malformed YAML, unexpected field types) and positive/negative cases for CG026, CG027 and the CG005 directory mounts.
 ### Changed
 - **`--format markdown`:** adds findings per severity, and the table columns are now `Rule ID`, `Severity`, `Service` and `Message` (the reference moved into the message).
 ### Fixed
+- **YAML alias bombs** (anchors that double at every level) and self-referencing aliases made the scan hang; documents that expand past 200 000 nodes now fail with exit code 2.
+- **Duplicate keys** (`privileged: true` then `privileged: false`) were silently resolved to the last value; they are now a parse error, as in Docker Compose. Keys from a `<<` merge can still be overridden.
+- **UTF-16/UTF-32 files with a BOM** (Windows PowerShell 5.1 `>` output) failed to parse; they are now read. Other non-UTF-8 files report the failing byte.
 - **CG005** missed the runtime socket when its host directory was mounted (`/var/run:/var/run:ro`, `/run`, `/run/containerd`…); those mounts are now `CRITICAL` too.
 - Service names from the scanned file can no longer break the Markdown table, inject HTML or mention accounts in PR comments.
 
