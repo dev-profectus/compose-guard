@@ -107,3 +107,58 @@ def test_cg026_in_sarif_list_rules_and_ignore(tmp_path: Path, capsys) -> None:
         "title": "Shared mount propagation",
         "reference": "CIS 5.19",
     }
+
+
+# --- CG027: OOM killer disabled (CWE-400) -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("extra", "unbounded"),
+    [
+        ("oom_kill_disable: true", False),
+        ('oom_kill_disable: "true"', False),
+        ("oom_kill_disable: True", False),
+    ],
+)
+def test_cg027_flags_disabled_oom_killer(tmp_path: Path, extra: str, unbounded: bool) -> None:
+    finding = _findings(tmp_path, extra)["CG027"]
+    assert finding.severity is Severity.MEDIUM
+    assert finding.reference == "CWE-400"
+    assert ("no memory limit" in finding.detail) is unbounded
+
+
+def test_cg027_mentions_a_missing_memory_limit(tmp_path: Path) -> None:
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        "services:\n  app:\n    image: nginx:1.27.3\n    oom_kill_disable: true\n",
+        encoding="utf-8",
+    )
+    findings = {f.rule_id: f for f in scan_compose_file(compose).findings}
+    assert "no memory limit caps it" in findings["CG027"].detail
+    assert "CG010" in findings
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "oom_kill_disable: false",
+        'oom_kill_disable: "false"',
+        "oom_kill_disable: null",
+        "oom_kill_disable: 0",
+        "oom_kill_disable: [true]",
+        "oom_score_adj: 500",
+    ],
+)
+def test_cg027_ignores_enabled_oom_killer(tmp_path: Path, extra: str) -> None:
+    assert "CG027" not in _findings(tmp_path, extra)
+
+
+def test_cg027_in_list_rules_and_ignore(tmp_path: Path, capsys) -> None:
+    compose = _write(tmp_path, "oom_kill_disable: true")
+    assert main([str(compose), "--fail-on", "medium"]) == 1
+    assert main([str(compose), "--ignore", "CG027", "--fail-on", "low"]) == 0
+    capsys.readouterr()
+    assert main(["--list-rules", "--format", "json"]) == 0
+    rules = {r["id"]: r for r in json.loads(capsys.readouterr().out)["rules"]}
+    assert rules["CG027"]["severity"] == "MEDIUM"
+    assert rules["CG027"]["reference"] == "CWE-400"

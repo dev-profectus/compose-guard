@@ -156,7 +156,7 @@ def _has_bounded_logging(cfg: dict[str, Any]) -> bool:
 
 
 def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
-    """Evaluate CG009-CG012, CG016-CG019, CG021 and CG023 for a single service."""
+    """Evaluate CG009-CG012, CG016-CG019, CG021, CG023 and CG027 for a single service."""
     findings: list[Finding] = []
 
     # CG009: Writable root filesystem
@@ -316,6 +316,26 @@ def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 detail="Logs without rotation can fill the host disk and stop other services.",
                 remediation="Set 'logging.options.max-size' (and 'max-file'), or driver 'none'.",
                 reference="CIS Docker Benchmark 5.x",
+            )
+        )
+
+    # CG027: OOM killer disabled
+    oom = cfg.get("oom_kill_disable")
+    if oom is True or (isinstance(oom, str) and oom.strip().lower() == "true"):
+        bounded = _has_memory_limit(cfg)
+        findings.append(
+            Finding(
+                rule_id="CG027",
+                severity=Severity.MEDIUM,
+                service=service,
+                title="OOM killer disabled for the container",
+                detail=(
+                    "With 'oom_kill_disable: true' the kernel kills host processes instead of "
+                    "this container when memory runs out"
+                    + ("." if bounded else ", and no memory limit caps it.")
+                ),
+                remediation="Remove 'oom_kill_disable' and set 'mem_limit' instead.",
+                reference="CWE-400",
             )
         )
 

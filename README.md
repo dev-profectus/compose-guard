@@ -1,6 +1,6 @@
 # compose-guard
 
-> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG026`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
+> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG027`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
 
 [![CI & Security](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -9,7 +9,7 @@
 
 ---
 
-## Security Rules (`CG001–CG026`)
+## Security Rules (`CG001–CG027`)
 
 | Rule | Severity | Check | Reference |
 | :--- | :--- | :--- | :--- |
@@ -39,6 +39,7 @@
 | **`CG024`** | `CRITICAL` | Host credentials mounted, even `:ro` (`.ssh`, `.aws`, `.gnupg`, `.kube`, the user's `.docker` or its `config.json`, `/etc/shadow`, `/etc/gshadow`, `/etc/passwd`), or a tree that contains them (`/`, `/etc`, `/root`, `/home`, a whole user home such as `~`, `${HOME}` or `/home/<user>`). Other subdirectories (`/etc/localtime`, `~/project`) are fine. A writable `/`, `/etc` or `/root` also raises `CG013` | CWE-200 |
 | **`CG025`** | `LOW` | `tmpfs` without explicit `noexec` and `nosuid`. Docker Engine sets both by default; the rule asks for them to be declared. Long-syntax `type: tmpfs` volumes cannot declare flags, so use the short `tmpfs:` form | CIS Docker 5.12 |
 | **`CG026`** | `MEDIUM` | Bind mount with `shared` or `rshared` propagation (short syntax option or `bind.propagation`): mounts made in the container reach the host and other containers. `rslave`/`rprivate` are fine | CIS Docker 5.19 |
+| **`CG027`** | `MEDIUM` | `oom_kill_disable: true`: when memory runs out the kernel kills host processes instead of the container (worse without `mem_limit`) | CWE-400 |
 
 ---
 
