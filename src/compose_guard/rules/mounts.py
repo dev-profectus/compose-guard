@@ -1,4 +1,4 @@
-"""Host credential mounts, tmpfs hardening and mount propagation rules (CG024-CG026)."""
+"""Host credential mounts, tmpfs hardening and mount propagation rules (CG024-CG026, CG030)."""
 
 from __future__ import annotations
 
@@ -55,8 +55,8 @@ def _is_credential_path(source: str) -> bool:
     return rooted and segments[-1] == ".docker"
 
 
-def _credential_mount(vol: Any) -> str | None:
-    """Return the host source when a bind mount exposes credentials (':ro' included)."""
+def _bind_source(vol: Any) -> str | None:
+    """Return the host path of a bind mount, or None for anything else (named volumes too)."""
     if isinstance(vol, str):
         parts = _split_mount(vol.strip())
         if len(parts) < 2:
@@ -71,7 +71,44 @@ def _credential_mount(vol: Any) -> str | None:
     # A bare word is a named volume, not a host path.
     if not source.startswith(("/", ".", "~", "$")) and not _DRIVE_RE.match(source):
         return None
-    return source if _is_credential_path(source) else None
+    return source
+
+
+def _credential_mount(vol: Any) -> str | None:
+    """Return the host source when a bind mount exposes credentials (':ro' included)."""
+    source = _bind_source(vol)
+    return source if source is not None and _is_credential_path(source) else None
+
+
+# Where the engine keeps every container's layers and volumes, and where the kernel keeps its
+# modules. Whole trees: anything below them is part of the same data.
+ENGINE_DATA_TREES: frozenset[str] = frozenset(
+    {
+        "/var/lib/docker",
+        "/var/lib/containerd",
+        "/var/lib/kubelet",
+        "/var/lib/containers",
+        "/lib/modules",
+        "/usr/lib/modules",
+    }
+)
+# Parents that hold them: mounting one of these exact directories exposes the same data.
+ENGINE_DATA_PARENTS: frozenset[str] = frozenset({"/var", "/var/lib", "/lib", "/usr", "/usr/lib"})
+
+
+def _engine_data_mount(vol: Any) -> str | None:
+    """Return the host source when a bind mount reaches engine data or kernel modules."""
+    source = _bind_source(vol)
+    if source is None or not source.startswith("/"):
+        return None
+    path = posixpath.normpath(source)
+    if path.startswith("//"):
+        path = path[1:]
+    if path in ENGINE_DATA_PARENTS or any(
+        path == tree or path.startswith(f"{tree}/") for tree in ENGINE_DATA_TREES
+    ):
+        return source
+    return None
 
 
 def _hardened_tmpfs_options(options: str) -> bool:
@@ -131,7 +168,7 @@ def _shared_propagation(vol: Any) -> str | None:
 
 
 def check_mount_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
-    """Evaluate CG024, CG025 and CG026 for a single service."""
+    """Evaluate CG024, CG025, CG026 and CG030 for a single service."""
     findings: list[Finding] = []
 
     volumes = cfg.get("volumes")
@@ -170,6 +207,28 @@ def check_mount_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 ),
                 remediation="Use the short 'tmpfs' syntax with '<path>:noexec,nosuid'.",
                 reference="CIS Docker Benchmark 5.12",
+            )
+        )
+
+    engine = (
+        sorted({m for v in volumes if (m := _engine_data_mount(v)) is not None})
+        if isinstance(volumes, list)
+        else []
+    )
+    if engine:
+        findings.append(
+            Finding(
+                rule_id="CG030",
+                severity=Severity.HIGH,
+                service=service,
+                title="Container engine data or kernel modules mounted",
+                detail=(
+                    f"Host paths mounted: {', '.join(engine)}. They hold the layers, volumes and "
+                    "secrets of every other container, or the modules the kernel loads; read-only "
+                    "does not stop a compromised container from reading them."
+                ),
+                remediation="Mount only the one volume or file needed, or use the engine's API.",
+                reference="CIS Docker Benchmark 5.5",
             )
         )
 
