@@ -156,7 +156,7 @@ def _has_bounded_logging(cfg: dict[str, Any]) -> bool:
 
 
 def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
-    """Evaluate CG009-CG012, CG016-CG019, CG021, CG023 and CG027 for a single service."""
+    """Evaluate CG009-CG012, CG016-CG019, CG021, CG023, CG027 and CG028 for a service."""
     findings: list[Finding] = []
 
     # CG009: Writable root filesystem
@@ -336,6 +336,24 @@ def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 ),
                 remediation="Remove 'oom_kill_disable' and set 'mem_limit' instead.",
                 reference="CWE-400",
+            )
+        )
+
+    # CG028: custom cgroup parent
+    parent = str(cfg.get("cgroup_parent") or "").strip()
+    if parent:
+        findings.append(
+            Finding(
+                rule_id="CG028",
+                severity=Severity.MEDIUM,
+                service=service,
+                title="Container placed under a custom cgroup parent",
+                detail=(
+                    f"'cgroup_parent: {parent}' moves the container out of Docker's own cgroup, "
+                    "where the limits and accounting the daemon sets for it no longer apply."
+                ),
+                remediation="Remove 'cgroup_parent' and set limits on the service itself.",
+                reference="CIS Docker Benchmark 5.24",
             )
         )
 

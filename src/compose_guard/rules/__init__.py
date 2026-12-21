@@ -44,6 +44,7 @@ RULE_CATALOG: tuple[dict[str, str], ...] = (
     _r("CG025", "LOW", "tmpfs without noexec/nosuid", "CIS 5.12"),
     _r("CG026", "MEDIUM", "Shared mount propagation", "CIS 5.19"),
     _r("CG027", "MEDIUM", "OOM killer disabled", "CWE-400"),
+    _r("CG028", "MEDIUM", "Custom cgroup parent", "CIS 5.24"),
 )
 
 
