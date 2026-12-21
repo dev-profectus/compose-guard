@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- **CG028** (`MEDIUM`, CIS Docker 5.24): `cgroup_parent` set, which takes the container out of Docker's own cgroup.
+- **CG029** (`MEDIUM`, CIS Docker 5.6): container port 22 (or a range holding it, TCP only) in `ports` or `expose`.
+- **CG030** (`HIGH`, CIS Docker 5.5): bind mounts of the engine's data (`/var/lib/docker`, `containerd`, `kubelet`, `containers`), of the kernel modules (`/lib/modules`, `/usr/lib/modules`) or of the directories that hold them, even `:ro`.
+- Tests for the three rules in `tests/test_rules_v160.py`; `--list-rules` now lists 30.
 
 ## [1.5.0] - 2026-12-18
 ### Added

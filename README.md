@@ -1,6 +1,6 @@
 # compose-guard
 
-> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG027`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
+> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG030`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
 
 [![CI & Security](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -9,7 +9,7 @@
 
 ---
 
-## Security Rules (`CG001–CG027`)
+## Security Rules (`CG001–CG030`)
 
 | Rule | Severity | Check | Reference |
 | :--- | :--- | :--- | :--- |
@@ -40,6 +40,9 @@
 | **`CG025`** | `LOW` | `tmpfs` without explicit `noexec` and `nosuid`. Docker Engine sets both by default; the rule asks for them to be declared. Long-syntax `type: tmpfs` volumes cannot declare flags, so use the short `tmpfs:` form | CIS Docker 5.12 |
 | **`CG026`** | `MEDIUM` | Bind mount with `shared` or `rshared` propagation (short syntax option or `bind.propagation`): mounts made in the container reach the host and other containers. `rslave`/`rprivate` are fine | CIS Docker 5.19 |
 | **`CG027`** | `MEDIUM` | `oom_kill_disable: true`: when memory runs out the kernel kills host processes instead of the container (worse without `mem_limit`) | CWE-400 |
+| **`CG028`** | `MEDIUM` | `cgroup_parent` set: the container leaves Docker's own cgroup, where the daemon's limits and accounting apply | CIS Docker 5.24 |
+| **`CG029`** | `MEDIUM` | SSH port (container TCP 22, or a range that includes it) in `ports` or `expose`, in short or long syntax | CIS Docker 5.6 |
+| **`CG030`** | `HIGH` | Engine data or kernel modules bind-mounted, even `:ro` (`/var/lib/docker`, `containerd`, `kubelet`, `containers`, `/lib/modules`, `/usr/lib/modules`, or their parents `/var/lib`, `/lib`, `/usr/lib`, `/var`, `/usr`) | CIS Docker 5.5 |
 
 ---
 
