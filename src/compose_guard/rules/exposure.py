@@ -1,4 +1,4 @@
-"""Exposure, secret hygiene, Docker socket, and image pinning rules (CG005-CG008)."""
+"""Exposure, secret hygiene, Docker socket, and image pinning rules (CG005-CG008, CG029)."""
 
 from __future__ import annotations
 
@@ -121,6 +121,40 @@ def _is_wildcard_port(port_entry: Any) -> str | None:
     return None
 
 
+SSH_PORT = 22
+
+
+def _covers_ssh(container_port: Any) -> bool:
+    """True when a container port, or a range of them, includes TCP 22."""
+    text = str(container_port).strip().lower()
+    text, _, protocol = text.partition("/")
+    if protocol not in ("", "tcp"):
+        return False
+    first, _, last = text.partition("-")
+    try:
+        return int(first) <= SSH_PORT <= int(last or first)
+    except ValueError:
+        return False
+
+
+def _ssh_port(entry: Any) -> str | None:
+    """Return the entry when it publishes or announces container port 22."""
+    if isinstance(entry, dict):
+        return str(entry.get("target")) if _covers_ssh(entry.get("target")) else None
+    raw = str(entry).strip()
+    # "[::1]:2222:22" and "127.0.0.1:2222:22/tcp" both end with the container port.
+    return raw if _covers_ssh(raw.rsplit(":", 1)[-1]) else None
+
+
+def _ssh_ports(cfg: dict[str, Any]) -> list[str]:
+    found: list[str] = []
+    for key in ("ports", "expose"):
+        entries = cfg.get(key)
+        if isinstance(entries, list):
+            found.extend(m for e in entries if (m := _ssh_port(e)) is not None)
+    return sorted(set(found))
+
+
 def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
     """Evaluate CG005-CG008 exposure, secret, socket, and image tag rules."""
     findings: list[Finding] = []
@@ -227,5 +261,23 @@ def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                     reference="CWE-1104",
                 )
             )
+
+    # CG029: SSH port published or exposed
+    ssh = _ssh_ports(cfg)
+    if ssh:
+        findings.append(
+            Finding(
+                rule_id="CG029",
+                severity=Severity.MEDIUM,
+                service=service,
+                title="SSH port published by the container",
+                detail=(
+                    f"Container port 22 is declared as: {', '.join(ssh)}. A shell server inside "
+                    "a container is a second way in that images do not patch or audit."
+                ),
+                remediation="Drop the port; use 'docker exec' or the host's own SSH instead.",
+                reference="CIS Docker Benchmark 5.6",
+            )
+        )
 
     return findings

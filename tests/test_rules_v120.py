@@ -289,7 +289,7 @@ def test_list_rules_json_matches_findings(capsys) -> None:
     assert main(["--list-rules", "--format", "json"]) == 0
     rules = {r["id"]: r for r in json.loads(capsys.readouterr().out)["rules"]}
 
-    assert [r["id"] for r in RULE_CATALOG] == [f"CG{i:03d}" for i in range(1, 29)]
+    assert [r["id"] for r in RULE_CATALOG] == [f"CG{i:03d}" for i in range(1, 30)]
     for rule_id, (severity, reference, _score, _level) in NEW_RULES.items():
         assert rules[rule_id]["severity"] == severity.value
         assert rules[rule_id]["reference"] == "CIS " + reference.rsplit(" ", 1)[1]
