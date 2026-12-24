@@ -15,19 +15,18 @@ _PROC_ROOT_RE = re.compile(
 def split_short(raw: str) -> list[str]:
     """Split at ':', keeping "${VAR:-x}" and Windows drive letters whole."""
     drive = DRIVE_RE.match(raw)
-    prefix = drive.group(0) if drive else ""
-    parts = [prefix]
-    depth = 0
-    for index in range(len(prefix), len(raw)):
+    parts: list[str] = []
+    start = depth = 0
+    for index in range(drive.end() if drive else 0, len(raw)):
         char = raw[index]
         if char == "{" and index and raw[index - 1] == "$":
             depth += 1
         elif char == "}" and depth:
             depth -= 1
-        if char == ":" and not depth:
-            parts.append("")
-        else:
-            parts[-1] += char
+        elif char == ":" and not depth:
+            parts.append(raw[start:index])
+            start = index + 1
+    parts.append(raw[start:])
     return parts
 
 

@@ -34,11 +34,21 @@ def discover_compose_files(target: Path) -> list[Path]:
     raise FileNotFoundError(f"Path not found: {target}")
 
 
+def _one_line(text: str) -> str:
+    """Text from a scanned file must not forge extra lines or commands in a CI log."""
+    return "".join(ch if ch.isprintable() else " " for ch in text)
+
+
+def _error(message: object) -> int:
+    print(f"Error: {_one_line(str(message))}", file=sys.stderr)
+    return 2
+
+
 def format_text_report(reports: list[ScanReport]) -> str:
     """Render human-readable terminal output."""
     lines: list[str] = []
     for report in reports:
-        lines.append(f"=== {report.target} ===")
+        lines.append(f"=== {_one_line(report.target)} ===")
         lines.append(
             f"Services: {report.services_scanned} | "
             f"Score: {report.score}/100 (Grade {report.grade}) | "
@@ -47,8 +57,9 @@ def format_text_report(reports: list[ScanReport]) -> str:
         if not report.findings:
             lines.append("  [OK] No security issues detected.")
         for f in report.findings:
-            lines.append(f"  [{f.severity.value:<8}] {f.rule_id} ({f.service}): {f.title}")
-            lines.append(f"             Detail: {f.detail}")
+            service, detail = _one_line(f.service), _one_line(f.detail)
+            lines.append(f"  [{f.severity.value:<8}] {f.rule_id} ({service}): {f.title}")
+            lines.append(f"             Detail: {detail}")
             lines.append(f"             Fix:    {f.remediation} [{f.reference}]")
         lines.append("")
     return "\n".join(lines).rstrip()
@@ -58,10 +69,6 @@ def format_text_report(reports: list[ScanReport]) -> str:
 _MARKDOWN_ESCAPES = str.maketrans(
     {c: f"\\{c}" for c in "\\`*_[]|~"} | {"&": "&amp;", "<": "&lt;", ">": "&gt;"}
 )
-
-
-def _one_line(text: str) -> str:
-    return "".join(ch if ch.isprintable() else " " for ch in text)
 
 
 def _markdown_cell(text: str) -> str:
@@ -188,8 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if not args.targets:
-        print("Error: target path is required unless --list-rules is set.", file=sys.stderr)
-        return 2
+        return _error("target path is required unless --list-rules is set.")
 
     cli_ignored = {r.strip().upper() for r in args.ignore.split(",") if r.strip()}
     config_cache: dict[Path, GuardConfig] = {}
@@ -202,25 +208,21 @@ def main(argv: list[str] | None = None) -> int:
         try:
             files = discover_compose_files(target)
         except FileNotFoundError as exc:
-            print(f"Error: {exc}", file=sys.stderr)
-            return 2
+            return _error(exc)
         if not files:
-            print(f"Error: No compose YAML files found under {target}", file=sys.stderr)
-            return 2
+            return _error(f"No compose YAML files found under {target}")
 
         cfg = GuardConfig()
         cfg_path = discover_config(target, args.config)
         if cfg_path is not None:
             if not cfg_path.is_file():
-                print(f"Error: Config file not found: {cfg_path}", file=sys.stderr)
-                return 2
+                return _error(f"Config file not found: {cfg_path}")
             key = cfg_path.resolve()
             if key not in config_cache:
                 try:
                     config_cache[key] = load_config(cfg_path)
                 except ConfigError as exc:
-                    print(f"Error: {exc}", file=sys.stderr)
-                    return 2
+                    return _error(exc)
             cfg = config_cache[key]
 
         fail_on = args.fail_on or cfg.fail_on or "high"
@@ -241,8 +243,7 @@ def main(argv: list[str] | None = None) -> int:
                 scanned=seen,
             )
         except ComposeParseError as exc:
-            print(f"Error: {exc}", file=sys.stderr)
-            return 2
+            return _error(exc)
         results.append((report, fail_on, min_score))
 
     reports = [r for r, _, _ in results]

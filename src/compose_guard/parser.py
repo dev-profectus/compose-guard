@@ -78,28 +78,35 @@ class ComposeParseError(ValueError):
 # doubles at every level, and every rule that walks or str()s it would hang ("billion
 # laughs"). Real Compose files stay far below this; Compose itself rejects such aliasing.
 MAX_YAML_NODES = 200_000
+# Real files nest about ten levels. Python stops with an uncaught error near a thousand.
+MAX_YAML_DEPTH = 100
+# Python refuses to print an integer much longer than this. No Compose setting is that large.
+MAX_INTEGER_BITS = 1024
 
 
 def _check_expanded_size(data: Any) -> None:
-    """Raise ComposeParseError when the document expands past MAX_YAML_NODES nodes.
+    """Raise ComposeParseError when the document is too large, too deep, or not printable.
 
     Also stops self-referencing aliases, which would otherwise never end.
     """
-    stack = [data]
+    stack = [(data, 0)]
     visited = 0
     while stack:
-        node = stack.pop()
+        node, depth = stack.pop()
         visited += 1
         if visited > MAX_YAML_NODES:
             raise ComposeParseError(
                 f"YAML aliases expand to more than {MAX_YAML_NODES} nodes "
                 "(alias bomb or self-reference)."
             )
+        if depth > MAX_YAML_DEPTH:
+            raise ComposeParseError(f"YAML nested more than {MAX_YAML_DEPTH} levels deep.")
         if isinstance(node, dict):
-            stack.extend(node.keys())
-            stack.extend(node.values())
+            stack.extend((item, depth + 1) for pair in node.items() for item in pair)
         elif isinstance(node, list):
-            stack.extend(node)
+            stack.extend((item, depth + 1) for item in node)
+        elif isinstance(node, int) and node.bit_length() > MAX_INTEGER_BITS:
+            raise ComposeParseError("a number is too large to be a Compose setting.")
 
 
 def load_yaml_text(text: str) -> Any:
@@ -185,7 +192,7 @@ def load_compose(path: Path) -> ComposeFile:
             f"Failed to parse {path}: not valid UTF-8 (or UTF-16/32 with a BOM) "
             f"at byte {exc.start}."
         ) from exc
-    except (OSError, yaml.YAMLError) as exc:
+    except (OSError, yaml.YAMLError, ValueError) as exc:  # ValueError: an impossible date
         raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
     except RecursionError as exc:
         raise ComposeParseError(f"Failed to parse {path}: YAML nesting too deep") from exc

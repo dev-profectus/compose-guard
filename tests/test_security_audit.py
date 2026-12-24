@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import time
 from pathlib import Path
 
 import pytest
@@ -10,6 +12,7 @@ from compose_guard.cli import main
 from compose_guard.models import ScanReport
 from compose_guard.parser import load_yaml_text
 from compose_guard.rules import scan_compose_file
+from compose_guard.short_syntax import split_short
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -426,3 +429,101 @@ def test_no_action_input_is_pasted_into_the_shell_script() -> None:
     action = load_yaml_text((REPO_ROOT / "action.yml").read_text(encoding="utf-8"))
     for step in action["runs"]["steps"]:
         assert "${{" not in step["run"]
+
+
+# --- G7: names from the file cannot forge lines of the report -------------------------------
+
+FORGED = "app\n::add-mask::x\x1b[31m\u2028::error::y"
+
+
+def _assert_nothing_forged(output: str) -> None:
+    assert "\x1b" not in output and "\u2028" not in output
+    assert not [line for line in output.splitlines() if line.lstrip().startswith("::")]
+
+
+def test_the_text_report_keeps_a_hostile_service_name_on_one_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    compose = tmp_path / "compose.yml"
+    mount = {"type": "bind", "source": f"/etc/{FORGED}/.ssh", "target": "/x"}
+    config = {"privileged": True, "image": FORGED, "volumes": [mount]}
+    compose.write_text(json.dumps({"services": {FORGED: config}}), encoding="utf-8")
+    assert main([str(compose)]) == 1
+    output = capsys.readouterr().out
+    assert "CG001" in output and "CG024" in output
+    _assert_nothing_forged(output)
+
+
+def test_a_parse_error_does_not_quote_the_file_on_lines_of_its_own(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    compose = tmp_path / "compose.yml"
+    compose.write_text("services: {}\n::add-mask::x: y: z\n", encoding="utf-8")
+    assert main([str(compose)]) == 2
+    error = capsys.readouterr().err
+    assert "Failed to parse" in error
+    _assert_nothing_forged(error)
+
+
+# --- G8: a hostile file ends in a clean error -----------------------------------------------
+
+# Every level holds the one before it, hidden behind a key that is overridden.
+DEEP_ALIASES = "x0: &a0 [1]\n" + "".join(
+    f"x{i}: {{<<: {{k: &a{i} [*a{i - 1}]}}, k: 0}}\n" for i in range(1, 3000)
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "services: {app: {labels: {a: 2024-13-45}}}",
+        "services: {app: {labels: {a: 2024-01-01 99:00:00}}}",
+        f"services: {{app: {{mem_limit: {'9' * 5000}}}}}",
+        f"services: {{app: {{mem_limit: 0x{'f' * 5000}}}}}",
+        f"services: {{app: {{command: '{'${A:-' * 3000}x{'}' * 3000}'}}}}",
+        DEEP_ALIASES + "services: {app: {command: *a2999}}",
+        DEEP_ALIASES + "services: {app: {environment: {A: *a2999}}}",
+    ],
+    ids=["date", "time", "decimal", "hexadecimal", "variables", "aliases", "environment"],
+)
+def test_a_value_python_cannot_hold_is_a_clean_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
+    compose = tmp_path / "compose.yml"
+    compose.write_text(text, encoding="utf-8")
+    assert main([str(compose)]) == 2
+    assert "Error: Failed to parse" in capsys.readouterr().err
+
+
+def test_a_policy_file_python_cannot_hold_is_a_clean_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "compose.yml").write_text(_service(), encoding="utf-8")
+    (tmp_path / ".compose-guard.yml").write_text("fail_on: 2024-13-45\n", encoding="utf-8")
+    assert main([str(tmp_path)]) == 2
+    assert "Error: " in capsys.readouterr().err
+
+
+def test_a_policy_number_too_large_to_print_is_a_clean_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "compose.yml").write_text(_service(), encoding="utf-8")
+    policy = f"min_score: 0x{'f' * 5000}\n"
+    (tmp_path / ".compose-guard.yml").write_text(policy, encoding="utf-8")
+    assert main([str(tmp_path)]) == 2
+    assert "Error: " in capsys.readouterr().err
+
+
+def test_repeated_merge_keys_do_not_multiply(tmp_path: Path) -> None:
+    # Ten times more pairs at each level, unless PyYAML drops the repeated ones (6.0.4).
+    levels = ["x0: &a0 {k: v}"]
+    levels += [f"x{i}: &a{i} {{<<: [{', '.join([f'*a{i - 1}'] * 10)}]}}" for i in range(1, 9)]
+    start = time.perf_counter()
+    assert _rules(tmp_path, top="\n".join(levels) + "\n") == []
+    assert time.perf_counter() - start < 2
+
+
+def test_a_long_value_is_split_in_linear_time() -> None:
+    start = time.perf_counter()
+    assert split_short("/" + "a" * 1_000_000 + ":${X:-/b:c}:ro")[1:] == ["${X:-/b:c}", "ro"]
+    assert time.perf_counter() - start < 2

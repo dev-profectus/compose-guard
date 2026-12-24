@@ -45,9 +45,16 @@ def discover_config(target: Path, explicit: Path | None) -> Path | None:
 def load_config(path: Path) -> GuardConfig:
     """Parse .compose-guard.yml into a normalized GuardConfig (raises ConfigError)."""
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError, RecursionError) as exc:
+        return _parse_config(path)
+    except ConfigError:
+        raise
+    # ValueError: bad UTF-8, an impossible date, or a number too large to print.
+    except (OSError, ValueError, yaml.YAMLError, RecursionError) as exc:
         raise ConfigError(f"Failed to parse config {path}: {exc}") from exc
+
+
+def _parse_config(path: Path) -> GuardConfig:
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     if raw is None:
         return GuardConfig()
     if not isinstance(raw, dict):
