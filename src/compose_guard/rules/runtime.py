@@ -41,6 +41,9 @@ def _is_dangerous_sysctl(key: str) -> bool:
 
 
 def _dangerous_host_device(entry: Any) -> str | None:
+    # The long syntax is a mapping; only its host side matters.
+    if isinstance(entry, dict):
+        entry = entry.get("source") or ""
     raw = str(entry).strip()
     if not raw:
         return None
