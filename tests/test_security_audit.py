@@ -8,6 +8,7 @@ import pytest
 
 from compose_guard.cli import main
 from compose_guard.models import ScanReport
+from compose_guard.parser import load_yaml_text
 from compose_guard.rules import scan_compose_file
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -416,3 +417,12 @@ def test_the_include_finding_can_be_accepted(tmp_path: Path) -> None:
     compose.write_text("include: [infra.yml]\n", encoding="utf-8")
     assert scan_compose_file(compose, ignore_rules={"cg034"}).findings == []
     assert scan_compose_file(compose, ignore_services={"include": {"CG034"}}).findings == []
+
+
+# --- G6: the GitHub Action -------------------------------------------------------------------
+
+
+def test_no_action_input_is_pasted_into_the_shell_script() -> None:
+    action = load_yaml_text((REPO_ROOT / "action.yml").read_text(encoding="utf-8"))
+    for step in action["runs"]["steps"]:
+        assert "${{" not in step["run"]

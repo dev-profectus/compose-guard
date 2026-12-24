@@ -35,20 +35,29 @@ runs:
   steps:
     - name: Run compose-guard container
       shell: bash
+      # Through the environment, never pasted into the script: an input may hold text that
+      # somebody else wrote, such as the branch name of a pull request.
+      env:
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_MIN_SCORE: ${{ inputs.min-score }}
+        INPUT_STEP_SUMMARY: ${{ inputs.step-summary }}
       run: |
-        ARGS=("/scan/${{ inputs.target }}" "--format" "${{ inputs.format }}" "--fail-on" "${{ inputs.fail-on }}")
-        if [ -n "${{ inputs.ignore }}" ]; then
-          ARGS+=("--ignore" "${{ inputs.ignore }}")
+        ARGS=("/scan/$INPUT_TARGET" "--format" "$INPUT_FORMAT" "--fail-on" "$INPUT_FAIL_ON")
+        if [ -n "$INPUT_IGNORE" ]; then
+          ARGS+=("--ignore=$INPUT_IGNORE")
         fi
-        if [ -n "${{ inputs.min-score }}" ]; then
-          ARGS+=("--min-score" "${{ inputs.min-score }}")
+        if [ -n "$INPUT_MIN_SCORE" ]; then
+          ARGS+=("--min-score=$INPUT_MIN_SCORE")
         fi
         set +e
-        OUTPUT=$(docker run --rm -v "${{ github.workspace }}:/scan:ro" ghcr.io/dev-profectus/compose-guard:1.6.0 "${ARGS[@]}")
+        OUTPUT=$(docker run --rm -v "$GITHUB_WORKSPACE:/scan:ro" ghcr.io/dev-profectus/compose-guard:1.6.0 "${ARGS[@]}")
         RC=$?
         set -e
-        echo "$OUTPUT"
-        if [ "${{ inputs.step-summary }}" = "true" ] && [ "${{ inputs.format }}" = "markdown" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-          echo "$OUTPUT" >> "$GITHUB_STEP_SUMMARY"
+        printf '%s\n' "$OUTPUT"
+        if [ "$INPUT_STEP_SUMMARY" = "true" ] && [ "$INPUT_FORMAT" = "markdown" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          printf '%s\n' "$OUTPUT" >> "$GITHUB_STEP_SUMMARY"
         fi
         exit "$RC"
