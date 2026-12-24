@@ -53,6 +53,29 @@ def _dangerous_host_device(entry: Any) -> str | None:
     return None
 
 
+# "type major:minor access", or "a" alone for every device.
+_DEVICE_RULE_RE = re.compile(r"^([abc])(?:\s+(\d+|\*):(\d+|\*)\s+([rwm]{1,3}))?$")
+# Character devices of major 1 that are the host's memory: mem, kmem and port.
+_MEMORY_MINORS: frozenset[str] = frozenset({"1", "2", "4", "*"})
+
+
+def _dangerous_device_rule(entry: Any) -> str | None:
+    """Return a cgroup device rule that opens every disk, every device or host memory."""
+    raw = str(entry).strip()
+    match = _DEVICE_RULE_RE.match(raw)
+    if match is None:
+        return None
+    kind, major, minor, access = match.groups()
+    if kind == "a":
+        return raw
+    # Without read or write the node can be created but not opened.
+    if access is None or not set(access) & {"r", "w"}:
+        return None
+    if kind == "b" or major == "*" or (major == "1" and minor in _MEMORY_MINORS):
+        return raw
+    return None
+
+
 def _has_memory_limit(cfg: dict[str, Any]) -> bool:
     if cfg.get("mem_limit"):
         return True
@@ -261,6 +284,26 @@ def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                     title="Dangerous host device passed directly into container",
                     detail=f"Sensitive host devices exposed: {', '.join(risky_devs)}.",
                     remediation="Remove direct host 'devices:' mounts unless strictly required.",
+                    reference="CIS Docker Benchmark 5.17",
+                )
+            )
+
+    # CG032: device access by cgroup rule, with no 'devices' entry to show for it
+    rules = cfg.get("device_cgroup_rules")
+    if isinstance(rules, list):
+        risky_rules = sorted({r for item in rules if (r := _dangerous_device_rule(item))})
+        if risky_rules:
+            findings.append(
+                Finding(
+                    rule_id="CG032",
+                    severity=Severity.HIGH,
+                    service=service,
+                    title="Device cgroup rule opens disks or host memory",
+                    detail=(
+                        f"Broad device access granted: {', '.join(risky_rules)}. With the node "
+                        "created inside the container, it reads or writes the host's devices."
+                    ),
+                    remediation="Remove the rule, or name the one device class it needs.",
                     reference="CIS Docker Benchmark 5.17",
                 )
             )

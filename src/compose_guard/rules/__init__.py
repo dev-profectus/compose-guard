@@ -48,6 +48,7 @@ RULE_CATALOG: tuple[dict[str, str], ...] = (
     _r("CG029", "MEDIUM", "SSH port published", "CIS 5.6"),
     _r("CG030", "HIGH", "Engine data or kernel modules mounted", "CIS 5.5"),
     _r("CG031", "CRITICAL", "Engine API socket handed over by Compose", "CIS 5.31"),
+    _r("CG032", "HIGH", "Device cgroup rule opens disks or host memory", "CIS 5.17"),
 )
 
 
