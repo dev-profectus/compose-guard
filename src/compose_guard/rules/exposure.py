@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import posixpath
+import ipaddress
 import re
 from typing import Any
 
 from compose_guard.interpolation import is_variable, resolve_defaults
 from compose_guard.models import Finding, Severity
-from compose_guard.parser import normalize_environment
+from compose_guard.parser import is_enabled, normalize_environment
+from compose_guard.short_syntax import normalize_host_path, read_only_mode, split_short
 
 WILDCARD_IPV4 = "0.0.0.0"  # nosec B104 - used for detection only, not socket binding
 SENSITIVE_ENV_RE = re.compile(
-    r"(PASS(WORD|WD)?|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY|ACCESS[_-]?KEY)",
+    r"(PASS(WORD|WD)?|[A-Z0-9]_PWD|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY|ACCESS[_-]?KEY)",
     re.IGNORECASE,
 )
 RUNTIME_SOCKET_RE = re.compile(
@@ -30,25 +31,23 @@ SENSITIVE_HOST_PATHS = frozenset({"/", "/etc", "/proc", "/sys", "/root", "/boot"
 
 def _writable_sensitive_host_mount(vol: Any) -> str | None:
     if isinstance(vol, str):
-        parts = vol.split(":")
+        parts = split_short(vol)
         if len(parts) < 2:
             return None
-        raw_src = parts[0].strip()
-        if not raw_src.startswith("/"):
-            return None
-        src = raw_src.rstrip("/") or "/"
-        mode = parts[2].lower() if len(parts) >= 3 else "rw"
-        if src in SENSITIVE_HOST_PATHS and "ro" not in mode.split(","):
-            return src
+        source = parts[0].strip()
+        read_only = read_only_mode(parts[2]) if len(parts) >= 3 else False
+    elif isinstance(vol, dict):
+        source = str(vol.get("source", "")).strip()
+        flag = vol.get("read_only")
+        # A variable without a default: the value is externalized.
+        read_only = is_enabled(flag) or str(flag).startswith("$")
+    else:
         return None
-    if isinstance(vol, dict):
-        raw_src = str(vol.get("source", "")).strip()
-        if not raw_src.startswith("/"):
-            return None
-        src = raw_src.rstrip("/") or "/"
-        if src in SENSITIVE_HOST_PATHS and not bool(vol.get("read_only", False)):
-            return src
-    return None
+    if read_only or not source.startswith("/"):
+        return None
+    if normalize_host_path(source) not in SENSITIVE_HOST_PATHS:
+        return None
+    return source.rstrip("/") or "/"
 
 
 # Host directories that hold a runtime socket: mounting them exposes the socket too.
@@ -57,12 +56,14 @@ RUNTIME_SOCKET_DIRS = frozenset(
     for run in ("/run", "/var/run")
     for sub in ("", "/docker", "/containerd", "/podman", "/crio", "/buildkit")
 )
+# The same for a rootless engine, which keeps its socket in the user's runtime directory.
+_USER_RUNTIME_DIR_RE = re.compile(r"(?:/var)?/run/user(?:/\d+(?:/(?:docker|podman))?)?", re.ASCII)
 
 
 def _runtime_socket_mount(vol: Any) -> str | None:
     """Return the runtime socket path if the volume mounts one (read-only or not)."""
     if isinstance(vol, str):
-        parts = vol.split(":")
+        parts = split_short(vol)
         if len(parts) < 2:
             return None
         candidates = [parts[0].strip(), parts[1].strip()]
@@ -71,10 +72,12 @@ def _runtime_socket_mount(vol: Any) -> str | None:
     else:
         return None
     for path in candidates:
-        if RUNTIME_SOCKET_RE.search(path.rstrip("/")):
+        if RUNTIME_SOCKET_RE.search(normalize_host_path(path)):
             return path
-    source = posixpath.normpath(candidates[0]) if candidates[0].startswith("/") else ""
-    return candidates[0] if source in RUNTIME_SOCKET_DIRS else None
+    source = normalize_host_path(candidates[0])
+    if source in RUNTIME_SOCKET_DIRS or _USER_RUNTIME_DIR_RE.fullmatch(source):
+        return candidates[0]
+    return None
 
 
 def _env_literal(val: str) -> str | None:
@@ -83,10 +86,34 @@ def _env_literal(val: str) -> str | None:
     return None if not literal or is_variable(literal) else literal
 
 
+# "scheme://user:password@host": the password is what follows the user's colon.
+_URL_PASSWORD_RE = re.compile(r"://[^\s/@:]*:([^\s/@]+)@")
+_VARIABLE_RE = re.compile(r"\$(?:\{[^{}]*\}|[A-Za-z_][A-Za-z0-9_]*)", re.ASCII)
+
+
+def _has_url_password(literal: str) -> bool:
+    """True when a URL carries a password that is not itself a variable."""
+    passwords = _URL_PASSWORD_RE.findall(_VARIABLE_RE.sub("$", literal))
+    return any(password != "$" for password in passwords)  # nosec B105 - a placeholder
+
+
+def _is_wildcard_ip(raw: Any) -> bool:
+    """True when the host address is missing or means every interface, however written."""
+    text = str(raw).strip().removeprefix("[").removesuffix("]")
+    if not text:
+        return True
+    try:
+        address = ipaddress.ip_address(text)
+    except ValueError:
+        return False
+    mapped = getattr(address, "ipv4_mapped", None)
+    return (mapped or address).is_unspecified
+
+
 def _is_wildcard_port(port_entry: Any) -> str | None:
     if isinstance(port_entry, dict):
-        host_ip = str(port_entry.get("host_ip", "")).strip()
-        if host_ip not in ("", WILDCARD_IPV4, "::"):
+        host_ip = str(port_entry.get("host_ip") or "").strip()
+        if not _is_wildcard_ip(host_ip):
             return None
         published = port_entry.get("published")
         if published:
@@ -97,17 +124,12 @@ def _is_wildcard_port(port_entry: Any) -> str | None:
         return None
 
     raw = str(port_entry).strip()
-    parts = raw.split(":")
-    if len(parts) == 1 and raw:
+    parts = split_short(raw)
+    if len(parts) == 1:
         # Container-only short syntax ("8080"): random host port on all interfaces.
-        return f"{WILDCARD_IPV4}:<random>->{raw}"
-    if len(parts) == 2:
-        return raw
-    if len(parts) == 3 and parts[0] in ("", WILDCARD_IPV4):
-        return raw
-    if raw.startswith("[::]:"):
-        return raw
-    return None
+        return f"{WILDCARD_IPV4}:<random>->{raw}" if raw else None
+    # The last two parts are ports; an IPv6 address before them has colons of its own.
+    return raw if _is_wildcard_ip(":".join(parts[:-2])) else None
 
 
 SSH_PORT = 22
@@ -194,6 +216,9 @@ def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
     for key, raw_val in env_map.items():
         val = _env_literal(raw_val.strip()) if raw_val else None
         if not val:
+            continue
+        if _has_url_password(val):
+            hardcoded_keys.append(key)
             continue
         if NON_SECRET_ENV_SUFFIX_RE.search(key) or val.strip().lower() in BOOLEAN_LITERALS:
             continue

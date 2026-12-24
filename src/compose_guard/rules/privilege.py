@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from compose_guard.models import Finding, Severity
-from compose_guard.parser import normalize_str_list
+from compose_guard.parser import is_enabled, normalize_str_list
 
 DANGEROUS_CAPABILITIES: set[str] = {
     "ALL",
@@ -27,13 +28,6 @@ def _capabilities(raw: object) -> set[str]:
     return {c.strip().upper().removeprefix("CAP_") for c in normalize_str_list(raw)}
 
 
-def is_enabled(value: object) -> bool:
-    """True for a Compose boolean that is on: Compose also accepts it written as a string."""
-    return value is True or (
-        isinstance(value, str) and value.strip().lower() in ("true", "yes", "on", "y")
-    )
-
-
 # Commands Compose runs inside the container, or in one before it, on its lifecycle.
 LIFECYCLE_HOOKS: tuple[str, ...] = ("post_start", "pre_start", "pre_stop")
 
@@ -47,6 +41,15 @@ def _privileged_hooks(cfg: dict[str, Any]) -> list[str]:
         ):
             found.append(name)
     return found
+
+
+# The engine reads an ID with Go's Atoi: "00" and "+0" are root as well.
+_ROOT_ID_RE = re.compile(r"[+-]?0+", re.ASCII)
+
+
+def _canonical_id(raw: object) -> str:
+    text = str(raw).strip().lower()
+    return "0" if _ROOT_ID_RE.fullmatch(text) else text
 
 
 # Host groups that grant root-equivalent access to files, devices or the container runtime.
@@ -181,7 +184,7 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
     # CG015: explicit root user override (user: root / 0 / 0:0)
     raw_user = str(cfg.get("user", "")).strip().lower()
     if raw_user:
-        uid_part = raw_user.split(":", 1)[0].strip()
+        uid_part = _canonical_id(raw_user.split(":", 1)[0])
         if uid_part in ("0", "root"):
             findings.append(
                 Finding(
@@ -212,7 +215,7 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
     # CG022: supplementary membership in a privileged host group
     group_add = cfg.get("group_add")
     groups = group_add if isinstance(group_add, list) else []
-    risky_groups = sorted({str(g).strip().lower() for g in groups} & PRIVILEGED_GROUPS)
+    risky_groups = sorted({_canonical_id(g) for g in groups} & PRIVILEGED_GROUPS)
     if risky_groups:
         findings.append(
             Finding(

@@ -9,6 +9,8 @@ from __future__ import annotations
 import posixpath
 from typing import Any
 
+from compose_guard.short_syntax import read_only_mode
+
 
 def _section(document: dict[str, Any], name: str) -> dict[Any, Any]:
     section = document.get(name)
@@ -22,10 +24,10 @@ def _bound_volumes(document: dict[str, Any]) -> dict[str, tuple[str, bool]]:
         options = volume.get("driver_opts") if isinstance(volume, dict) else None
         if not isinstance(options, dict):
             continue
-        flags = {flag.strip().lower() for flag in str(options.get("o") or "").split(",")}
+        flags = str(options.get("o") or "").replace(" ", "")
         device = options.get("device")
-        if isinstance(device, str) and flags & {"bind", "rbind"}:
-            found[str(name)] = (device.strip(), "ro" in flags)
+        if isinstance(device, str) and {"bind", "rbind"}.intersection(flags.split(",")):
+            found[str(name)] = (device.strip(), read_only_mode(flags))
     return found
 
 
@@ -42,7 +44,7 @@ def _expand_volume(volume: Any, bound: dict[str, tuple[str, bool]]) -> Any:
     if isinstance(volume, str):
         name, _, rest = volume.partition(":")
         target, _, mode = rest.partition(":")
-        read_only = "ro" in (flag.strip().lower() for flag in mode.split(","))
+        read_only = read_only_mode(mode)
         subpath = ""
     elif isinstance(volume, dict) and str(volume.get("type")).strip().lower() == "volume":
         name, target = str(volume.get("source")), volume.get("target")
@@ -58,7 +60,7 @@ def _expand_volume(volume: Any, bound: dict[str, tuple[str, bool]]) -> Any:
         "type": "bind",
         "source": posixpath.join(path, subpath) if subpath else path,
         "target": target,
-        "read_only": path_read_only or read_only,
+        "read_only": True if path_read_only else read_only,
     }
 
 

@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import posixpath
 import re
 from typing import Any
 
 from compose_guard.models import Finding, Severity
+from compose_guard.short_syntax import DRIVE_RE, normalize_host_path, split_short
 
 CREDENTIAL_DIRS: frozenset[str] = frozenset({".ssh", ".aws", ".gnupg", ".kube"})
 CREDENTIAL_FILES: frozenset[str] = frozenset({"/etc/shadow", "/etc/gshadow", "/etc/passwd"})
-_DRIVE_RE = re.compile(r"^[A-Za-z]:(?=[\\/])")
 # Directories that hold credentials somewhere below them; their other subdirectories are fine.
 CREDENTIAL_TREES: frozenset[str] = frozenset({"/", "/etc", "/root", "/home", "/Users"})
 # A whole user home, however it is written.
@@ -19,29 +18,8 @@ _HOME_DIR_RE = re.compile(
 )
 
 
-def _split_mount(raw: str) -> list[str]:
-    """Split "source:target[:mode]", keeping "${VAR:-x}" and Windows drive letters whole."""
-    drive = _DRIVE_RE.match(raw)
-    prefix = drive.group(0) if drive else ""
-    parts = [prefix]
-    depth = 0
-    for index in range(len(prefix), len(raw)):
-        char = raw[index]
-        if char == "{" and index and raw[index - 1] == "$":
-            depth += 1
-        elif char == "}" and depth:
-            depth -= 1
-        if char == ":" and not depth:
-            parts.append("")
-        else:
-            parts[-1] += char
-    return parts
-
-
 def _is_credential_path(source: str) -> bool:
-    path = posixpath.normpath(source.strip().replace("\\", "/"))
-    if path.startswith("//"):
-        path = path[1:]
+    path = normalize_host_path(source.replace("\\", "/"))
     if path in CREDENTIAL_FILES or path in CREDENTIAL_TREES or _HOME_DIR_RE.fullmatch(path):
         return True
     segments = path.split("/")
@@ -51,14 +29,14 @@ def _is_credential_path(source: str) -> bool:
     # relative "./.docker" folder is not that directory.
     if segments[-2:] == [".docker", "config.json"]:
         return True
-    rooted = path.startswith(("/", "~", "$")) or bool(_DRIVE_RE.match(path))
+    rooted = path.startswith(("/", "~", "$")) or bool(DRIVE_RE.match(path))
     return rooted and segments[-1] == ".docker"
 
 
 def _bind_source(vol: Any) -> str | None:
     """Return the host path of a bind mount, or None for anything else (named volumes too)."""
     if isinstance(vol, str):
-        parts = _split_mount(vol.strip())
+        parts = split_short(vol.strip())
         if len(parts) < 2:
             return None
         source = parts[0].strip()
@@ -69,7 +47,7 @@ def _bind_source(vol: Any) -> str | None:
     else:
         return None
     # A bare word is a named volume, not a host path.
-    if not source.startswith(("/", ".", "~", "$")) and not _DRIVE_RE.match(source):
+    if not source.startswith(("/", ".", "~", "$")) and not DRIVE_RE.match(source):
         return None
     return source
 
@@ -101,9 +79,7 @@ def _engine_data_mount(vol: Any) -> str | None:
     source = _bind_source(vol)
     if source is None or not source.startswith("/"):
         return None
-    path = posixpath.normpath(source)
-    if path.startswith("//"):
-        path = path[1:]
+    path = normalize_host_path(source)
     if path in ENGINE_DATA_PARENTS or any(
         path == tree or path.startswith(f"{tree}/") for tree in ENGINE_DATA_TREES
     ):
@@ -129,7 +105,7 @@ def _weak_tmpfs_mounts(cfg: dict[str, Any]) -> list[str]:
     raw = cfg.get("tmpfs")
     entries = [raw] if isinstance(raw, str) else raw if isinstance(raw, list) else []
     for entry in entries:
-        parts = _split_mount(str(entry).strip())
+        parts = split_short(str(entry).strip())
         target = parts[0].strip()
         # A whole-value "${TMPFS}" is externalized: nothing to evaluate.
         if not target or (len(parts) == 1 and target.startswith("$") and "/" not in target):
@@ -153,7 +129,7 @@ SHARED_PROPAGATION: frozenset[str] = frozenset({"shared", "rshared"})
 def _shared_propagation(vol: Any) -> str | None:
     """Return the container target when a bind mount propagates mounts back to the host."""
     if isinstance(vol, str):
-        parts = _split_mount(vol.strip())
+        parts = split_short(vol.strip())
         if len(parts) < 3:
             return None
         options = {option.strip().lower() for option in parts[2].split(",")}

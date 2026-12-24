@@ -6,13 +6,23 @@ import re
 from typing import Any
 
 from compose_guard.models import Finding, Severity
+from compose_guard.parser import is_enabled
+from compose_guard.short_syntax import normalize_host_path
 
 DANGEROUS_DEVICE_PREFIXES: tuple[str, ...] = (
     "/dev/mem",
     "/dev/kmem",
+    "/dev/port",
     "/dev/sd",
+    "/dev/hd",
     "/dev/nvme",
+    "/dev/mmcblk",
     "/dev/vd",
+    "/dev/xvd",
+    "/dev/dm-",
+    "/dev/mapper",
+    "/dev/md",
+    "/dev/block",
     "/dev/disk",
     "/dev/kvm",
     "/dev/bus/usb",
@@ -48,7 +58,9 @@ def _dangerous_host_device(entry: Any) -> str | None:
     if not raw:
         return None
     host_dev = raw.split(":", 1)[0].strip()
-    if any(host_dev.startswith(prefix) for prefix in DANGEROUS_DEVICE_PREFIXES):
+    path = normalize_host_path(host_dev)
+    # The whole of /dev holds every device below.
+    if path == "/dev" or path.startswith(DANGEROUS_DEVICE_PREFIXES):
         return host_dev
     return None
 
@@ -76,15 +88,24 @@ def _dangerous_device_rule(entry: Any) -> str | None:
     return None
 
 
+# Docker reads zero as "no limit", with any unit.
+_UNLIMITED_SIZE_RE = re.compile(r"^(?:-\d.*|0+(?:\.0*)?\s*[kmgtp]?i?b?)$", re.IGNORECASE)
+
+
+def _bounded_memory(value: Any) -> bool:
+    text = "" if value is None or isinstance(value, bool) else str(value).strip()
+    return bool(text) and not _UNLIMITED_SIZE_RE.match(text)
+
+
 def _has_memory_limit(cfg: dict[str, Any]) -> bool:
-    if cfg.get("mem_limit"):
+    if _bounded_memory(cfg.get("mem_limit")):
         return True
     deploy = cfg.get("deploy")
     if isinstance(deploy, dict):
         resources = deploy.get("resources")
         if isinstance(resources, dict):
             limits = resources.get("limits")
-            if isinstance(limits, dict) and limits.get("memory"):
+            if isinstance(limits, dict) and _bounded_memory(limits.get("memory")):
                 return True
     return False
 
@@ -152,7 +173,11 @@ def _has_healthcheck(cfg: dict[str, Any]) -> bool:
     hc = cfg.get("healthcheck")
     if not isinstance(hc, dict):
         return False
-    return hc.get("disable") is not True
+    if is_enabled(hc.get("disable")):
+        return False
+    test = hc.get("test")
+    command = test[0] if isinstance(test, list) and test else test
+    return str(command).strip().upper() != "NONE" if command is not None else True
 
 
 # Drivers that hand logs to an external daemon or service: Compose cannot rotate them and
@@ -160,7 +185,6 @@ def _has_healthcheck(cfg: dict[str, Any]) -> bool:
 EXTERNAL_LOG_DRIVERS: frozenset[str] = frozenset(
     {"syslog", "journald", "gelf", "fluentd", "awslogs", "splunk", "etwlogs", "gcplogs"}
 )
-_UNLIMITED_SIZE_RE = re.compile(r"^(?:-\d.*|0+(?:\.0*)?\s*[kmg]?b?)$", re.IGNORECASE)
 
 
 def _has_bounded_logging(cfg: dict[str, Any]) -> bool:
@@ -186,7 +210,7 @@ def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
     findings: list[Finding] = []
 
     # CG009: Writable root filesystem
-    if cfg.get("read_only") is not True:
+    if not is_enabled(cfg.get("read_only")):
         findings.append(
             Finding(
                 rule_id="CG009",
@@ -366,8 +390,7 @@ def check_runtime_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
         )
 
     # CG027: OOM killer disabled
-    oom = cfg.get("oom_kill_disable")
-    if oom is True or (isinstance(oom, str) and oom.strip().lower() == "true"):
+    if is_enabled(cfg.get("oom_kill_disable")):
         bounded = _has_memory_limit(cfg)
         findings.append(
             Finding(

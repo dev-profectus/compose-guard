@@ -208,6 +208,13 @@ def load_compose(path: Path) -> ComposeFile:
         raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
 
 
+def is_enabled(value: object) -> bool:
+    """True for a Compose boolean that is on: Compose also accepts it written as a string."""
+    return value is True or (
+        isinstance(value, str) and value.strip().lower() in ("true", "yes", "on", "y")
+    )
+
+
 def normalize_environment(raw_env: Any) -> dict[str, str]:
     """Normalize Compose environment blocks (dict or KEY=VAL list) into a dict."""
     result: dict[str, str] = {}

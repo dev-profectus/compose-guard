@@ -250,3 +250,97 @@ def test_ordinary_volumes_configs_and_secrets_stay_clean(
     tmp_path: Path, extra: str, top: str
 ) -> None:
     assert _rules(tmp_path, extra, top) == []
+
+
+# --- G4: the same value written another way -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("setting", "rule"),
+    [
+        ('user: "00"', "CG015"),
+        ('user: "+0:0"', "CG015"),
+        ('group_add: ["00"]', "CG022"),
+        ('volumes: ["//proc:/x"]', "CG013"),
+        ('volumes: ["/proc/.:/x"]', "CG013"),
+        ('volumes: ["/srv/../etc:/x"]', "CG013"),
+        ('volumes: ["/proc/1/root:/x"]', "CG013"),
+        ('volumes: ["/proc/self/root/etc:/x"]', "CG013"),
+        ("volumes: [{type: bind, source: //etc, target: /x}]", "CG013"),
+        ('volumes: ["/proc/1/root/etc:/x:ro"]', "CG024"),
+        ('volumes: ["/proc/1/root/var/lib:/x:ro"]', "CG030"),
+        ('volumes: ["/var/run/docker.sock/.:/x"]', "CG005"),
+        ('volumes: ["/run/user/1000:/x"]', "CG005"),
+        ('volumes: ["/var/run/user/1000/podman:/x"]', "CG005"),
+        # Compose applies the last of "ro" and "rw", and ignores an option it does not know.
+        ('volumes: ["/etc:/x:ro,rw"]', "CG013"),
+        ('volumes: ["/etc:/x:RO"]', "CG013"),
+        ('volumes: [{type: bind, source: /etc, target: /x, read_only: "false"}]', "CG013"),
+        ('devices: ["/dev:/dev"]', "CG017"),
+        ('devices: ["/dev//sda"]', "CG017"),
+        ('devices: ["/dev/./sda"]', "CG017"),
+        ('devices: ["/dev/mmcblk0:/dev/x"]', "CG017"),
+        ('devices: ["/dev/xvda"]', "CG017"),
+        ('devices: ["/dev/dm-0"]', "CG017"),
+        ('devices: ["/dev/mapper/vg-root"]', "CG017"),
+        ('devices: ["/dev/md0"]', "CG017"),
+        ('devices: ["/dev/block/8:0"]', "CG017"),
+        ('devices: ["/dev/port"]', "CG017"),
+        ('ports: ["[::0]:80:80"]', "CG006"),
+        ('ports: ["[0:0:0:0:0:0:0:0]:80:80"]', "CG006"),
+        ('ports: ["[::ffff:0.0.0.0]:80:80"]', "CG006"),
+        ('ports: [":::80:80"]', "CG006"),
+        ('ports: ["${PORT:?set it}:80"]', "CG006"),
+        ('ports: [{target: 80, published: 80, host_ip: "::0"}]', "CG006"),
+        ("environment: {MYSQL_PWD: SuperS3cret}", "CG007"),
+        ("environment: {DATABASE_URL: 'postgres://app:SuperS3cret@db/app'}", "CG007"),
+        ("environment: ['REDIS_URL=redis://:SuperS3cret@cache:6379']", "CG007"),
+        ("environment: {DATABASE_URL: 'postgres://app:${PW:-SuperS3cret}@db/app'}", "CG007"),
+        ('oom_kill_disable: "yes"', "CG027"),
+    ],
+)
+def test_an_equivalent_spelling_is_judged_the_same(tmp_path: Path, setting: str, rule: str) -> None:
+    assert rule in _rules(tmp_path, setting)
+
+
+@pytest.mark.parametrize(
+    ("setting", "replaces", "rule"),
+    [
+        ('read_only: "false"', "read_only", "CG009"),
+        ('mem_limit: "0"', "mem_limit", "CG010"),
+        ("mem_limit: 0b", "mem_limit", "CG010"),
+        ("mem_limit: -1", "mem_limit", "CG010"),
+        ("deploy: {resources: {limits: {memory: 0M}}}", "mem_limit", "CG010"),
+        ('healthcheck: {test: ["NONE"]}', "healthcheck", "CG012"),
+        ("healthcheck: {test: NONE}", "healthcheck", "CG012"),
+        ('healthcheck: {test: ["CMD", "true"], disable: "true"}', "healthcheck", "CG012"),
+    ],
+)
+def test_a_protection_switched_off_by_its_value_is_missing(
+    tmp_path: Path, setting: str, replaces: str, rule: str
+) -> None:
+    assert _rules(tmp_path, setting, without=replaces) == [rule]
+
+
+@pytest.mark.parametrize(
+    ("setting", "replaces"),
+    [
+        ('read_only: "true"', "read_only"),
+        ("mem_limit: ${MEM_LIMIT}", "mem_limit"),
+        ("deploy: {resources: {limits: {memory: 256M}}}", "mem_limit"),
+        ("healthcheck: {interval: 10s}", "healthcheck"),
+        ('user: "1000:0"', ""),
+        ('volumes: ["/run/user/1000/pulse:/x"]', ""),
+        ('volumes: ["/proc/uptime:/x:ro"]', ""),
+        ('volumes: ["/etc/localtime:/etc/localtime:ro"]', ""),
+        ('devices: ["/dev/dri:/dev/dri", "/dev/ttyUSB0", "vendor.com/gpu=all"]', ""),
+        ('ports: ["[::1]:80:80", "::1:81:81", "127.0.0.1:82:82"]', ""),
+        ('ports: ["${BIND:?set it}:80:80"]', ""),
+        ("environment: {PWD: /srv, OLDPWD: /srv}", ""),
+        ("environment: {DATABASE_URL: 'postgres://app:${DB_PW}@db/app'}", ""),
+        ("environment: {DATABASE_URL: 'postgres://${U:?u}:${P:?p}@db/app'}", ""),
+        ("environment: {DATABASE_URL: 'postgres://db/app', SITE: 'http://a:80/@me'}", ""),
+    ],
+)
+def test_a_safe_spelling_stays_clean(tmp_path: Path, setting: str, replaces: str) -> None:
+    assert _rules(tmp_path, setting, without=replaces) == []
