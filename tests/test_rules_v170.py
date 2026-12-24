@@ -79,3 +79,18 @@ def test_cg001_flags_privileged_written_as_a_string(tmp_path: Path, extra: str) 
 )
 def test_cg001_ignores_a_service_that_is_not_privileged(tmp_path: Path, extra: str) -> None:
     assert "CG001" not in _findings(tmp_path, extra)
+
+
+# --- CG031: the engine API socket handed over by Compose itself -----------------------------
+
+
+@pytest.mark.parametrize("extra", ["use_api_socket: true", 'use_api_socket: "true"'])
+def test_cg031_flags_use_api_socket(tmp_path: Path, extra: str) -> None:
+    finding = _findings(tmp_path, extra)["CG031"]
+    assert finding.severity is Severity.CRITICAL
+    assert finding.reference == "CIS Docker Benchmark 5.31"
+
+
+@pytest.mark.parametrize("extra", ["use_api_socket: false", 'use_api_socket: "false"'])
+def test_cg031_ignores_a_socket_left_alone(tmp_path: Path, extra: str) -> None:
+    assert "CG031" not in _findings(tmp_path, extra)

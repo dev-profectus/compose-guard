@@ -58,6 +58,23 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
             )
         )
 
+    # CG031: Compose mounts the engine API socket and its credentials by itself
+    if is_enabled(cfg.get("use_api_socket")):
+        findings.append(
+            Finding(
+                rule_id="CG031",
+                severity=Severity.CRITICAL,
+                service=service,
+                title="Container engine API socket handed to the container",
+                detail=(
+                    "'use_api_socket: true' mounts the engine socket and your registry "
+                    "credentials: the container can start a privileged one and own the host."
+                ),
+                remediation="Remove 'use_api_socket', or put a restricted socket proxy in between.",
+                reference="CIS Docker Benchmark 5.31",
+            )
+        )
+
     # CG002: network_mode: host
     if str(cfg.get("network_mode", "")).strip().lower() == "host":
         findings.append(
