@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.6.0] - 2026-12-24
 ### Added
 - **CG028** (`MEDIUM`, CIS Docker 5.24): `cgroup_parent` set, which takes the container out of Docker's own cgroup.
 - **CG029** (`MEDIUM`, CIS Docker 5.6): container port 22 (or a range holding it, TCP only) in `ports` or `expose`.
