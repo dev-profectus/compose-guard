@@ -1,6 +1,6 @@
 # compose-guard
 
-> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG033`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
+> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG034`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
 
 [![CI & Security](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -9,7 +9,7 @@
 
 ---
 
-## Security Rules (`CG001–CG033`)
+## Security Rules (`CG001–CG034`)
 
 | Rule | Severity | Check | Reference |
 | :--- | :--- | :--- | :--- |
@@ -17,19 +17,19 @@
 | **`CG002`** | `HIGH` | Container shares host network (`network_mode: host`) | CIS Docker 5.9 |
 | **`CG003`** | `HIGH` | Dangerous Linux capabilities added (`ALL`, `SYS_ADMIN`, `NET_ADMIN`, `DAC_READ_SEARCH`, `BPF`, `PERFMON`, etc.) | CIS Docker 5.3 |
 | **`CG004`** | `MEDIUM` | Missing `security_opt: [no-new-privileges:true]` (the bare `no-new-privileges` flag is accepted) | CIS Docker 5.25 |
-| **`CG005`** | `CRITICAL` | Container runtime socket (`docker`/`containerd`/`podman.sock`) mounted, even `:ro`, or the host directory that holds it (`/run`, `/var/run` and their `docker`, `containerd`, `podman`, `crio`, `buildkit` subdirectories) | CIS Docker 5.31 |
+| **`CG005`** | `CRITICAL` | Container runtime socket (`docker`/`containerd`/`podman.sock`) mounted, even `:ro`, or the host directory that holds it (`/run`, `/var/run` and their `docker`, `containerd`, `podman`, `crio`, `buildkit` subdirectories, or `/run/user/<uid>` for a rootless engine) | CIS Docker 5.31 |
 | **`CG006`** | `MEDIUM` | Ports published on all interfaces (`0.0.0.0`, `[::]`, or a random host port via `"8080"` / long syntax without `published`) instead of `127.0.0.1` | CIS Docker 5.13 |
-| **`CG007`** | `HIGH` | Potential hardcoded secret literal in `environment` | CWE-798 |
+| **`CG007`** | `HIGH` | Potential hardcoded secret literal in `environment`, or a password inside a URL (`scheme://user:password@host`) | CWE-798 |
 | **`CG008`** | `LOW` | Mutable `:latest` or untagged image reference | CWE-1104 |
 | **`CG009`** | `MEDIUM` | Container root filesystem is writable (missing `read_only: true`) | CIS Docker 5.12 |
-| **`CG010`** | `LOW` | Missing memory limit (`mem_limit` / `deploy.resources.limits.memory`) | CIS Docker 5.10 |
+| **`CG010`** | `LOW` | Missing memory limit (`mem_limit` / `deploy.resources.limits.memory`; `0` counts as unlimited) | CIS Docker 5.10 |
 | **`CG011`** | `HIGH` | Container shares host `pid: host` or `ipc: host` namespace | CIS Docker 5.15 |
-| **`CG012`** | `LOW` | Missing container `healthcheck` | CIS Docker 5.26 |
+| **`CG012`** | `LOW` | Missing container `healthcheck`, or one switched off (`disable: true`, `test: ["NONE"]`) | CIS Docker 5.26 |
 | **`CG013`** | `CRITICAL` | Sensitive host directory (`/`, `/etc`, `/proc`, `/sys`, `/root`) mounted read-write | CIS Docker 5.5 |
 | **`CG014`** | `HIGH` | Seccomp, AppArmor or SELinux confinement disabled (`:unconfined`, `label=disable`, `systempaths=unconfined`) | CIS Docker 5.21 |
 | **`CG015`** | `HIGH` | Container explicitly configured to run as `root` (`user: 0` / `root`) | CIS Docker 4.1 |
 | **`CG016`** | `HIGH` | Container shares host `uts`, `cgroup`, or `userns_mode` namespace | CIS Docker 5.16 |
-| **`CG017`** | `HIGH` | Dangerous host device passthrough (`/dev/mem`, `/dev/sd*`, `/dev/kvm`, etc.) | CIS Docker 5.17 |
+| **`CG017`** | `HIGH` | Dangerous host device passthrough (`/dev/mem`, `/dev/sd*`, `/dev/mmcblk*`, `/dev/mapper`, `/dev/kvm`, etc., or the whole `/dev`) | CIS Docker 5.17 |
 | **`CG018`** | `LOW` | Missing PIDs limit (`pids_limit` / `deploy.resources.limits.pids`; `0` and `-1` count as unlimited) — fork bomb protection | CIS Docker 5.28 |
 | **`CG019`** | `HIGH` | Dangerous kernel `sysctls` (`kernel.*`, `fs.*`, `vm.*`, `net.core.*`, IP forwarding), list or map syntax | CIS Docker 5.2 |
 | **`CG020`** | `MEDIUM` | Missing `cap_drop: [ALL]` (case-insensitive) — least privilege for Linux capabilities | CIS Docker 5.3 |
@@ -46,6 +46,9 @@
 | **`CG031`** | `CRITICAL` | `use_api_socket: true`: Compose mounts the engine API socket, with your registry credentials, into the container | CIS Docker 5.31 |
 | **`CG032`** | `HIGH` | `device_cgroup_rules` that open every device, any block device (disks) or host memory (`c 1:1`, `1:2`, `1:4`) for reading or writing. Rules for serial, USB, video or GPU classes are fine | CIS Docker 5.17 |
 | **`CG033`** | `HIGH` | A `post_start`, `pre_start` or `pre_stop` hook with `privileged: true`, even when the service itself is not privileged | CIS Docker 5.4 |
+| **`CG034`** | `MEDIUM` | Configuration that comes from a file outside the scan (`include`, or `extends` with another `file`). Files scanned in the same run do not count | CWE-829 |
+
+**What is analysed:** every container the file starts, that is `services`, `jobs` (reported as `jobs.<name>`) and the steps of `pre_start`. A `${VAR:-default}` is judged by its default, because that is what Compose uses when the variable is not set; a variable without a default is not judged. Host paths behind a named volume (`driver_opts`), a config or a secret count as bind mounts. The reviewed limits are in [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
 
 ---
 

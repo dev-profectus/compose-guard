@@ -1,6 +1,21 @@
 # Changelog
 
 ## [Unreleased]
+### Security
+Findings of the audit in [SECURITY_AUDIT.md](SECURITY_AUDIT.md). **A file that passed with 1.6.0 may now fail:** the rules see settings they used to miss.
+- **G1:** `${VAR:-default}` is judged by its default in every rule, not only in CG007.
+- **G2:** `jobs` and the steps of `pre_start` go through every rule.
+- **G3:** host paths behind a named volume (`driver_opts`), a config or a secret count as bind mounts.
+- **G4:** paths, user IDs, addresses, booleans and mount modes are normalised before they are compared. CG017 knows more disk devices and the whole `/dev`, CG007 finds passwords inside URLs, and CG010 and CG012 no longer accept a limit of zero or a disabled healthcheck.
+- **G6:** the GitHub Action passes its inputs through the environment instead of pasting them into the script.
+- **G7:** service names can no longer forge lines of the text report or of the error messages.
+- **G8:** impossible dates, huge numbers and very deep nesting end in a clean error (exit code 2). Requires PyYAML 6.0.4.
+
+### Added
+- **CG034** (`MEDIUM`, CWE-829): configuration from a file that was not scanned (`include`, or `extends` with another `file`). `--list-rules` now lists 34.
+
+### Fixed
+- **CG009** reported `read_only: "true"`, written as a string, as a writable filesystem.
 
 ## [1.6.0] - 2026-12-24
 ### Added
