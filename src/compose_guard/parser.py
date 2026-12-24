@@ -9,6 +9,8 @@ from typing import Any
 
 import yaml
 
+from compose_guard.interpolation import InterpolationError, resolve_tree
+
 # YAML 1.1 (PyYAML) resolves "22:22" to the base-60 int 1342, whereas Docker Compose
 # (YAML 1.2) keeps it as the string "22:22". Drop the sexagesimal int/float forms.
 _INT_TAG = "tag:yaml.org,2002:int"
@@ -124,6 +126,14 @@ def decode_compose_bytes(raw: bytes) -> str:
     return raw.decode("utf-8")
 
 
+def resolve_container(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Replace variables by the default the file gives them.
+
+    'environment' stays as written: CG007 tells a literal from an externalized value.
+    """
+    return {k: v if k == "environment" else resolve_tree(v) for k, v in cfg.items()}
+
+
 def load_compose_file(path: Path) -> dict[str, dict[str, Any]]:
     """Load a compose file with a safe YAML loader and return its services mapping."""
     try:
@@ -152,7 +162,13 @@ def load_compose_file(path: Path) -> dict[str, dict[str, Any]]:
     if not isinstance(services, dict):
         raise ComposeParseError(f"{path} has a non-mapping 'services' section.")
 
-    return {str(name): (cfg if isinstance(cfg, dict) else {}) for name, cfg in services.items()}
+    try:
+        return {
+            str(name): resolve_container(cfg) if isinstance(cfg, dict) else {}
+            for name, cfg in services.items()
+        }
+    except InterpolationError as exc:
+        raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
 
 
 def normalize_environment(raw_env: Any) -> dict[str, str]:

@@ -6,6 +6,7 @@ import posixpath
 import re
 from typing import Any
 
+from compose_guard.interpolation import is_variable, resolve_defaults
 from compose_guard.models import Finding, Severity
 from compose_guard.parser import normalize_environment
 
@@ -14,10 +15,6 @@ SENSITIVE_ENV_RE = re.compile(
     r"(PASS(WORD|WD)?|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY|ACCESS[_-]?KEY)",
     re.IGNORECASE,
 )
-# Full-value interpolation: $VAR, ${VAR}, ${VAR:?err}, ${VAR:-default}, ${VAR:+alt}.
-ENV_BARE_VAR_RE = re.compile(r"^\$[A-Za-z_][A-Za-z0-9_]*$")
-ENV_INTERPOLATION_RE = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[-?+])(.*))?\}$", re.S)
-# Container runtime API sockets / named pipes: any access (even ':ro') grants host root.
 RUNTIME_SOCKET_RE = re.compile(
     r"(?:^|[/\\])(?:docker|containerd|podman|crio|cri-dockerd|buildkitd)\.sock(?:\.raw)?$"
     r"|pipe[/\\]docker_engine$",
@@ -82,16 +79,8 @@ def _runtime_socket_mount(vol: Any) -> str | None:
 
 def _env_literal(val: str) -> str | None:
     """Return the literal that would reach the container, or None if fully externalized."""
-    if ENV_BARE_VAR_RE.match(val):
-        return None
-    match = ENV_INTERPOLATION_RE.match(val)
-    if not match:
-        return val
-    op, fallback = match.group(2), match.group(3)
-    if op is None or op.endswith("?"):
-        return None
-    # ${VAR:-default} / ${VAR-default} / ${VAR:+alt} / ${VAR+alt}: evaluate the literal.
-    return _env_literal(fallback) if fallback else None
+    literal = resolve_defaults(val)
+    return None if not literal or is_variable(literal) else literal
 
 
 def _is_wildcard_port(port_entry: Any) -> str | None:
