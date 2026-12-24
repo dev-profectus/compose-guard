@@ -6,8 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from compose_guard.cli import main
 from compose_guard.models import ScanReport
 from compose_guard.rules import scan_compose_file
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Scores 100/100 on its own; each test adds the setting under test.
 HARDENED = """    image: nginx:1.27.3
@@ -344,3 +347,72 @@ def test_a_protection_switched_off_by_its_value_is_missing(
 )
 def test_a_safe_spelling_stays_clean(tmp_path: Path, setting: str, replaces: str) -> None:
     assert _rules(tmp_path, setting, without=replaces) == []
+
+
+# --- G5: configuration that comes from a file that was not scanned --------------------------
+
+
+@pytest.mark.parametrize(
+    ("include", "listed"),
+    [
+        ("[infra.yml]", "infra.yml"),
+        ("infra.yml", "infra.yml"),
+        ("[{path: infra.yml}]", "infra.yml"),
+        ("[{path: [a.yml, b.yml]}]", "a.yml, b.yml"),
+        ("['${EXTRA:-infra.yml}']", "infra.yml"),
+        ("['oci://registry.example/app:1']", "oci://registry.example/app:1"),
+        ('["\\0", "//host.example/share/a.yml"]', "//host.example/share/a.yml"),
+    ],
+)
+def test_an_included_file_is_reported(tmp_path: Path, include: str, listed: str) -> None:
+    findings = _scan(tmp_path, f"include: {include}\n").findings
+    assert [(f.rule_id, f.severity, f.service) for f in findings] == [
+        ("CG034", "MEDIUM", "include")
+    ]
+    assert listed in findings[0].detail
+
+
+@pytest.mark.parametrize("target", ["{file: base.yml, service: app}", "{file: base.yml}"])
+def test_extending_another_file_is_reported(tmp_path: Path, target: str) -> None:
+    findings = _scan(tmp_path, _service(f"extends: {target}")).findings
+    assert [(f.rule_id, f.service) for f in findings] == [("CG034", "app")]
+    assert "base.yml" in findings[0].detail
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "extends: base",
+        "extends: {service: base}",
+        "extends: {file: docker-compose.yml, service: base}",
+        "extends: {file: ./docker-compose.yml, service: base}",
+        "extends: 3",
+        "extends: {file: null, service: base}",
+    ],
+)
+def test_extending_the_same_file_is_fine(tmp_path: Path, extra: str) -> None:
+    assert _rules(tmp_path, extra) == []
+
+
+@pytest.mark.parametrize("include", ["", "[]", "3", "[3, null, {path: 3}, {}]", "{}"])
+def test_odd_includes_do_not_crash(tmp_path: Path, include: str) -> None:
+    assert _rules(tmp_path, top=f"include: {include}\n") == []
+
+
+def test_a_file_scanned_in_the_same_run_is_not_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "db").mkdir()
+    (tmp_path / "db" / "compose.yml").write_text(_service(), encoding="utf-8")
+    main_file = tmp_path / "compose.yml"
+    main_file.write_text(_service(top="include: [db/compose.yml]\n"), encoding="utf-8")
+    assert main([str(tmp_path), "--fail-on", "low"]) == 0
+    assert main([str(main_file), "--fail-on", "low"]) == 1
+    assert "CG034 (include)" in capsys.readouterr().out
+
+
+def test_the_include_finding_can_be_accepted(tmp_path: Path) -> None:
+    compose = tmp_path / "compose.yml"
+    compose.write_text("include: [infra.yml]\n", encoding="utf-8")
+    assert scan_compose_file(compose, ignore_rules={"cg034"}).findings == []
+    assert scan_compose_file(compose, ignore_services={"include": {"CG034"}}).findings == []

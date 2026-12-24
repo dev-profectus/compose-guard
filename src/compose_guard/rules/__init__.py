@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from compose_guard.rules.exposure import check_exposure_rules
 from compose_guard.rules.mounts import check_mount_rules
 from compose_guard.rules.privilege import LIFECYCLE_HOOKS, check_privilege_rules
 from compose_guard.rules.runtime import check_runtime_rules
+from compose_guard.rules.sources import check_source_files, extended_file, included_files
 
 
 def _r(rule_id: str, severity: str, title: str, reference: str) -> dict[str, str]:
@@ -52,6 +54,7 @@ RULE_CATALOG: tuple[dict[str, str], ...] = (
     _r("CG031", "CRITICAL", "Engine API socket handed over by Compose", "CIS 5.31"),
     _r("CG032", "HIGH", "Device cgroup rule opens disks or host memory", "CIS 5.17"),
     _r("CG033", "HIGH", "Privileged lifecycle hook", "CIS 5.4"),
+    _r("CG034", "MEDIUM", "Configuration from a file that was not scanned", "CWE-829"),
 )
 
 
@@ -93,8 +96,13 @@ def scan_compose_file(
     path: Path,
     ignore_rules: set[str] | None = None,
     ignore_services: dict[str, set[str]] | None = None,
+    scanned: Collection[Path] = (),
 ) -> ScanReport:
-    """Parse and evaluate all security rules against a Docker Compose file."""
+    """Parse and evaluate all security rules against a Docker Compose file.
+
+    ``scanned`` holds the resolved paths of the files scanned in the same run: CG034 does not
+    report configuration that comes from them.
+    """
     compose = load_compose(path)
     containers = [*compose.services.items()]
     containers += [(f"jobs.{name}", cfg) for name, cfg in compose.jobs.items()]
@@ -103,11 +111,15 @@ def scan_compose_file(
         svc: {r.strip().upper() for r in rules if r.strip()}
         for svc, rules in (ignore_services or {}).items()
     }
-    findings: list[Finding] = []
 
+    resolved = path.resolve()
+    raw = check_source_files("include", included_files(compose.include), resolved, scanned)
     for name, cfg in containers:
-        excluded = global_ignored | svc_ignored.get(name, set())
-        findings.extend(f for f in _check_with_steps(name, cfg) if f.rule_id not in excluded)
+        raw += _check_with_steps(name, cfg)
+        raw += check_source_files(name, extended_file(cfg), resolved, scanned)
+    findings = [
+        f for f in raw if f.rule_id not in global_ignored | svc_ignored.get(f.service, set())
+    ]
 
     findings.sort(key=lambda f: (-SEVERITY_RANK[f.severity], f.service, f.rule_id))
     return ScanReport(

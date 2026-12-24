@@ -196,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     seen: set[Path] = set()
     # Each report keeps the fail_on / min_score policy resolved for its own target.
     results: list[tuple[ScanReport, str, int | None]] = []
+    queue: list[tuple[Path, GuardConfig, str, int | None]] = []
 
     for target in args.targets:
         try:
@@ -229,16 +230,20 @@ def main(argv: list[str] | None = None) -> int:
             if resolved in seen:
                 continue
             seen.add(resolved)
-            try:
-                report = scan_compose_file(
-                    file_path,
-                    ignore_rules=cfg.ignore | cli_ignored,
-                    ignore_services=cfg.ignore_services,
-                )
-            except ComposeParseError as exc:
-                print(f"Error: {exc}", file=sys.stderr)
-                return 2
-            results.append((report, fail_on, min_score))
+            queue.append((file_path, cfg, fail_on, min_score))
+
+    for file_path, cfg, fail_on, min_score in queue:
+        try:
+            report = scan_compose_file(
+                file_path,
+                ignore_rules=cfg.ignore | cli_ignored,
+                ignore_services=cfg.ignore_services,
+                scanned=seen,
+            )
+        except ComposeParseError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+        results.append((report, fail_on, min_score))
 
     reports = [r for r, _, _ in results]
 

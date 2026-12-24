@@ -167,6 +167,7 @@ class ComposeFile:
 
     services: dict[str, dict[str, Any]]
     jobs: dict[str, dict[str, Any]]
+    include: Any = None
 
 
 def load_compose_file(path: Path) -> dict[str, dict[str, Any]]:
@@ -203,6 +204,7 @@ def load_compose(path: Path) -> ComposeFile:
         return ComposeFile(
             services=_containers(data, "services", host_mounts, path),
             jobs=_containers(data, "jobs", host_mounts, path),
+            include=resolve_tree(data.get("include")),
         )
     except InterpolationError as exc:
         raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc

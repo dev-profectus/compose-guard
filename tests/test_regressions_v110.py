@@ -78,7 +78,7 @@ def test_cli_multiple_clean_files_pass(tmp_path: Path, capsys) -> None:
 
 def test_pre_commit_hook_metadata() -> None:
     hook = (REPO_ROOT / ".pre-commit-hooks.yaml").read_text(encoding="utf-8")
-    assert "CG001-CG023" in hook
+    assert "CG001-CG034" in hook
     assert "compose-guard" in hook
 
 
