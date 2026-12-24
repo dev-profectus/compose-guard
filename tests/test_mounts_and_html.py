@@ -124,7 +124,7 @@ def test_cg025_accepts_hardened_or_absent_tmpfs(tmp_path: Path, service: dict) -
 
 
 def test_new_rules_are_listed_and_exported_to_sarif(tmp_path: Path, capsys) -> None:
-    assert [r["id"] for r in RULE_CATALOG] == [f"CG{i:03d}" for i in range(1, 33)]
+    assert [r["id"] for r in RULE_CATALOG] == [f"CG{i:03d}" for i in range(1, 34)]
     assert main(["--list-rules"]) == 0
     out = capsys.readouterr().out
     assert "CG024 [CRITICAL] Host credential mount (CWE-200)" in out

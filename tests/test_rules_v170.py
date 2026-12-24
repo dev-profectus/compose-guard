@@ -136,3 +136,36 @@ def test_cg032_flags_access_to_disks_or_host_memory(tmp_path: Path, rule: str) -
 )
 def test_cg032_ignores_ordinary_device_rules(tmp_path: Path, rule: str) -> None:
     assert "CG032" not in _findings(tmp_path, f"device_cgroup_rules: ['{rule}']")
+
+
+# --- CG033: privileged lifecycle hooks -------------------------------------------------------
+
+
+@pytest.mark.parametrize("hook", ["post_start", "pre_stop", "pre_start"])
+def test_cg033_flags_a_privileged_hook(tmp_path: Path, hook: str) -> None:
+    finding = _findings(tmp_path, f"{hook}: [{{command: /setup.sh, privileged: true}}]")["CG033"]
+    assert finding.severity is Severity.HIGH
+    assert hook in finding.detail
+
+
+def test_cg033_names_every_privileged_hook_once(tmp_path: Path) -> None:
+    extra = (
+        "post_start:\n  - command: /a.sh\n    privileged: 'true'\n  - command: /b.sh\n"
+        "    privileged: true\npre_stop: [{command: /c.sh, privileged: true}]"
+    )
+    assert "post_start, pre_stop." in _findings(tmp_path, extra)["CG033"].detail
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "post_start: [{command: /setup.sh}]",
+        "post_start: [{command: /setup.sh, user: root}]",
+        "post_start: [{command: /setup.sh, privileged: false}]",
+        "post_start: []",
+        "post_start: nonsense",
+        "pre_stop: [nonsense]",
+    ],
+)
+def test_cg033_ignores_an_ordinary_hook(tmp_path: Path, extra: str) -> None:
+    assert "CG033" not in _findings(tmp_path, extra)

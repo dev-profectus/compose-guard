@@ -34,6 +34,21 @@ def is_enabled(value: object) -> bool:
     )
 
 
+# Commands Compose runs inside the container, or in one before it, on its lifecycle.
+LIFECYCLE_HOOKS: tuple[str, ...] = ("post_start", "pre_start", "pre_stop")
+
+
+def _privileged_hooks(cfg: dict[str, Any]) -> list[str]:
+    found: list[str] = []
+    for name in LIFECYCLE_HOOKS:
+        steps = cfg.get(name)
+        if isinstance(steps, list) and any(
+            isinstance(step, dict) and is_enabled(step.get("privileged")) for step in steps
+        ):
+            found.append(name)
+    return found
+
+
 # Host groups that grant root-equivalent access to files, devices or the container runtime.
 PRIVILEGED_GROUPS: frozenset[str] = frozenset(
     {"0", "root", "docker", "wheel", "sudo", "disk", "shadow", "adm"}
@@ -72,6 +87,20 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 ),
                 remediation="Remove 'use_api_socket', or put a restricted socket proxy in between.",
                 reference="CIS Docker Benchmark 5.31",
+            )
+        )
+
+    # CG033: a hook runs privileged even when the service itself does not
+    if hooks := _privileged_hooks(cfg):
+        findings.append(
+            Finding(
+                rule_id="CG033",
+                severity=Severity.HIGH,
+                service=service,
+                title="Lifecycle hook runs with extended privileges",
+                detail=f"'privileged: true' on: {', '.join(sorted(hooks))}.",
+                remediation="Drop 'privileged' from the hook; grant only what it needs.",
+                reference="CIS Docker Benchmark 5.4",
             )
         )
 
