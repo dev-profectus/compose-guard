@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from compose_guard.host_mounts import HostMounts
 from compose_guard.interpolation import InterpolationError, resolve_tree
 
 # YAML 1.1 (PyYAML) resolves "22:22" to the base-60 int 1342, whereas Docker Compose
@@ -127,22 +128,27 @@ def decode_compose_bytes(raw: bytes) -> str:
     return raw.decode("utf-8")
 
 
-def resolve_container(cfg: dict[str, Any]) -> dict[str, Any]:
-    """Replace variables by the default the file gives them.
+def resolve_container(cfg: dict[str, Any], host_mounts: HostMounts) -> dict[str, Any]:
+    """Replace variables by the default the file gives them, and names by host paths.
 
     'environment' stays as written: CG007 tells a literal from an externalized value.
     """
     resolved: dict[str, Any] = {}
     for key, value in cfg.items():
         if key == "pre_start" and isinstance(value, list):  # steps are containers too
-            value = [resolve_container(s) if isinstance(s, dict) else s for s in value]
+            value = [
+                resolve_container(step, host_mounts) if isinstance(step, dict) else step
+                for step in value
+            ]
         elif key != "environment":
             value = resolve_tree(value)
         resolved[key] = value
-    return resolved
+    return host_mounts.expand(resolved)
 
 
-def _containers(document: dict[str, Any], section: str, path: Path) -> dict[str, dict[str, Any]]:
+def _containers(
+    document: dict[str, Any], section: str, host_mounts: HostMounts, path: Path
+) -> dict[str, dict[str, Any]]:
     """Return a section that maps names to container definitions, with defaults resolved."""
     containers = document.get(section)
     if containers is None:
@@ -150,7 +156,7 @@ def _containers(document: dict[str, Any], section: str, path: Path) -> dict[str,
     if not isinstance(containers, dict):
         raise ComposeParseError(f"{path} has a non-mapping '{section}' section.")
     return {
-        str(name): resolve_container(cfg) if isinstance(cfg, dict) else {}
+        str(name): resolve_container(cfg, host_mounts) if isinstance(cfg, dict) else {}
         for name, cfg in containers.items()
     }
 
@@ -191,9 +197,12 @@ def load_compose(path: Path) -> ComposeFile:
         raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
 
     try:
+        host_mounts = HostMounts(
+            {name: resolve_tree(data.get(name)) for name in ("volumes", "configs", "secrets")}
+        )
         return ComposeFile(
-            services=_containers(data, "services", path),
-            jobs=_containers(data, "jobs", path),
+            services=_containers(data, "services", host_mounts, path),
+            jobs=_containers(data, "jobs", host_mounts, path),
         )
     except InterpolationError as exc:
         raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc

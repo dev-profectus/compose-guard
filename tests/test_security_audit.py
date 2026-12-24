@@ -68,9 +68,7 @@ def test_the_hardened_service_has_no_findings(tmp_path: Path) -> None:
         ("devices: ['${D:-/dev/sda}:/dev/x']", "CG017"),
     ],
 )
-def test_a_default_is_judged_like_the_value_itself(
-    tmp_path: Path, setting: str, rule: str
-) -> None:
+def test_a_default_is_judged_like_the_value_itself(tmp_path: Path, setting: str, rule: str) -> None:
     assert rule in _rules(tmp_path, setting)
 
 
@@ -161,3 +159,94 @@ def test_an_ignored_rule_is_ignored_in_the_steps_too(tmp_path: Path) -> None:
 @pytest.mark.parametrize("value", ["[1, 2]", "text", "{app: 1}", "{app: }", ""])
 def test_odd_jobs_and_steps_do_not_crash(tmp_path: Path, value: str) -> None:
     assert _rules(tmp_path, f"pre_start: {value}") == []
+
+
+# --- G3: host paths declared outside the service --------------------------------------------
+
+
+def _volume(device: str, options: str = "bind") -> str:
+    opts = f"{{type: none, o: '{options}', device: '{device}'}}"
+    return f"volumes:\n  data:\n    driver_opts: {opts}\n"
+
+
+@pytest.mark.parametrize("mount", ["data:/host", "{type: volume, source: data, target: /host}"])
+@pytest.mark.parametrize(
+    ("device", "rule"),
+    [
+        ("/", "CG013"),
+        ("${ROOT:-/}", "CG013"),
+        ("/var/run", "CG005"),
+        ("/root/.ssh", "CG024"),
+        ("/var/lib/docker", "CG030"),
+    ],
+)
+def test_a_named_volume_over_a_host_path_is_a_bind_mount(
+    tmp_path: Path, mount: str, device: str, rule: str
+) -> None:
+    assert rule in _rules(tmp_path, f"volumes:\n  - {mount}", _volume(device))
+
+
+def test_a_volume_subpath_is_added_to_the_host_path(tmp_path: Path) -> None:
+    mount = "{type: volume, source: data, target: /x, volume: {subpath: var/lib/docker}}"
+    assert "CG030" in _rules(tmp_path, f"volumes: [{mount}]", _volume("/"))
+
+
+@pytest.mark.parametrize(
+    ("mount", "options"),
+    [
+        ("data:/host:ro", "bind"),
+        ("data:/host", "bind,ro"),
+        ("{type: volume, source: data, target: /host, read_only: true}", "bind"),
+    ],
+)
+def test_a_read_only_named_volume_is_not_writable(tmp_path: Path, mount: str, options: str) -> None:
+    rules = _rules(tmp_path, f"volumes: [{mount}]", _volume("/", options))
+    assert rules == ["CG024"]  # still readable: "/" holds every credential
+
+
+@pytest.mark.parametrize("kind", ["configs", "secrets"])
+@pytest.mark.parametrize("entry", ["key", "{source: key, target: /x}"])
+@pytest.mark.parametrize(
+    ("file", "rule"),
+    [
+        ("/var/run/docker.sock", "CG005"),
+        ("${S:-/var/run/docker.sock}", "CG005"),
+        ("/etc/shadow", "CG024"),
+        ("/var/lib/docker/volumes/db/_data/key", "CG030"),
+    ],
+)
+def test_a_config_or_secret_from_a_host_path_is_a_read_only_mount(
+    tmp_path: Path, kind: str, entry: str, file: str, rule: str
+) -> None:
+    top = f"{kind}:\n  key:\n    file: {file}\n"
+    assert _rules(tmp_path, f"{kind}: [{entry}]", top) == [rule]
+
+
+@pytest.mark.parametrize(
+    ("extra", "top"),
+    [
+        ("volumes: ['data:/data']", "volumes: {data: }\n"),
+        ("volumes: ['data:/data']", "volumes: {data: {external: true}}\n"),
+        ("volumes: ['data:/data']", _volume("/srv/data")),
+        # A path on the NFS server, not on this host.
+        (
+            "volumes: ['data:/data']",
+            "volumes: {data: {driver_opts: {type: nfs, o: 'addr=192.0.2.1', device: ':/etc'}}}\n",
+        ),
+        ("secrets: [key]", "secrets: {key: {file: ./secrets/key.txt}}\n"),
+        ("secrets: [key]", "secrets: {key: {environment: DB_KEY}}\n"),
+        ("configs: [key]", "configs: {key: {content: 'listen 80'}}\n"),
+        # Declared but used by no container.
+        ("", "secrets: {key: {file: /etc/shadow}}\n"),
+        # Odd shapes are ignored, not a crash.
+        (
+            "volumes: ['data:/d', 7, null]\nconfigs: 3\nsecrets: [null, {source: [1]}]",
+            "volumes: 3\n",
+        ),
+        ("volumes: ['data:/data']", "volumes: {data: {driver_opts: {o: 3, device: [1]}}}\n"),
+    ],
+)
+def test_ordinary_volumes_configs_and_secrets_stay_clean(
+    tmp_path: Path, extra: str, top: str
+) -> None:
+    assert _rules(tmp_path, extra, top) == []
