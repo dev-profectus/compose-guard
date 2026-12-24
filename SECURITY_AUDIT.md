@@ -4,8 +4,8 @@ Internal red-team review of the parser, the rules, the report formats, the comma
 version 1.6.0. It looked for settings that reach the host without a finding, for reports that a scanned file can forge, for ways to
 stop a scan, and for injection in the action.
 
-**Versions up to and including 1.6.0 are affected by the findings below.** All of them are fixed on `main` and will be part of the
-next release, each with a test that fails without the fix (`tests/test_security_audit.py`).
+**Versions up to and including 1.6.0 are affected by the findings below.** All of them are fixed in 1.6.1, each
+with a test that fails without the fix (`tests/test_security_audit.py`).
 
 In G1 to G5 the scanned file scored 100/100 with the dangerous setting in place.
 

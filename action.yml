@@ -53,7 +53,7 @@ runs:
           ARGS+=("--min-score=$INPUT_MIN_SCORE")
         fi
         set +e
-        OUTPUT=$(docker run --rm -v "$GITHUB_WORKSPACE:/scan:ro" ghcr.io/dev-profectus/compose-guard:1.6.0 "${ARGS[@]}")
+        OUTPUT=$(docker run --rm -v "$GITHUB_WORKSPACE:/scan:ro" ghcr.io/dev-profectus/compose-guard:1.6.1 "${ARGS[@]}")
         RC=$?
         set -e
         printf '%s\n' "$OUTPUT"

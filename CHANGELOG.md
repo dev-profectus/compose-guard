@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.6.1] - 2026-12-24
 ### Security
 Findings of the audit in [SECURITY_AUDIT.md](SECURITY_AUDIT.md). **A file that passed with 1.6.0 may now fail:** the rules see settings they used to miss.
 - **G1:** `${VAR:-default}` is judged by its default in every rule, not only in CG007.
