@@ -5,7 +5,14 @@
 - **CG028** (`MEDIUM`, CIS Docker 5.24): `cgroup_parent` set, which takes the container out of Docker's own cgroup.
 - **CG029** (`MEDIUM`, CIS Docker 5.6): container port 22 (or a range holding it, TCP only) in `ports` or `expose`.
 - **CG030** (`HIGH`, CIS Docker 5.5): bind mounts of the engine's data (`/var/lib/docker`, `containerd`, `kubelet`, `containers`), of the kernel modules (`/lib/modules`, `/usr/lib/modules`) or of the directories that hold them, even `:ro`.
-- Tests for the three rules in `tests/test_rules_v160.py`; `--list-rules` now lists 30.
+- **CG031** (`CRITICAL`, CIS Docker 5.31): `use_api_socket: true`, which hands the engine API socket and registry credentials to the container.
+- **CG032** (`HIGH`, CIS Docker 5.17): `device_cgroup_rules` that open every device, any disk or host memory.
+- **CG033** (`HIGH`, CIS Docker 5.4): a lifecycle hook (`post_start`, `pre_start`, `pre_stop`) with `privileged: true`.
+- Tests in `tests/test_rules_v160.py` and `tests/test_rules_v170.py`; `--list-rules` now lists 33.
+
+### Fixed
+- **CG017** ignored `devices` written in the long syntax (`source`/`target`).
+- **CG001** ignored `privileged` written as a string (`"true"`), which Compose accepts.
 
 ## [1.5.0] - 2026-12-18
 ### Added

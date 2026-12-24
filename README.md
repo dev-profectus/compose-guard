@@ -1,6 +1,6 @@
 # compose-guard
 
-> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG030`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
+> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG033`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
 
 [![CI & Security](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -9,7 +9,7 @@
 
 ---
 
-## Security Rules (`CG001–CG030`)
+## Security Rules (`CG001–CG033`)
 
 | Rule | Severity | Check | Reference |
 | :--- | :--- | :--- | :--- |
@@ -43,6 +43,9 @@
 | **`CG028`** | `MEDIUM` | `cgroup_parent` set: the container leaves Docker's own cgroup, where the daemon's limits and accounting apply | CIS Docker 5.24 |
 | **`CG029`** | `MEDIUM` | SSH port (container TCP 22, or a range that includes it) in `ports` or `expose`, in short or long syntax | CIS Docker 5.6 |
 | **`CG030`** | `HIGH` | Engine data or kernel modules bind-mounted, even `:ro` (`/var/lib/docker`, `containerd`, `kubelet`, `containers`, `/lib/modules`, `/usr/lib/modules`, or their parents `/var/lib`, `/lib`, `/usr/lib`, `/var`, `/usr`) | CIS Docker 5.5 |
+| **`CG031`** | `CRITICAL` | `use_api_socket: true`: Compose mounts the engine API socket, with your registry credentials, into the container | CIS Docker 5.31 |
+| **`CG032`** | `HIGH` | `device_cgroup_rules` that open every device, any block device (disks) or host memory (`c 1:1`, `1:2`, `1:4`) for reading or writing. Rules for serial, USB, video or GPU classes are fine | CIS Docker 5.17 |
+| **`CG033`** | `HIGH` | A `post_start`, `pre_start` or `pre_stop` hook with `privileged: true`, even when the service itself is not privileged | CIS Docker 5.4 |
 
 ---
 
