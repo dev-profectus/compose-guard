@@ -27,6 +27,13 @@ def _capabilities(raw: object) -> set[str]:
     return {c.strip().upper().removeprefix("CAP_") for c in normalize_str_list(raw)}
 
 
+def is_enabled(value: object) -> bool:
+    """True for a Compose boolean that is on: Compose also accepts it written as a string."""
+    return value is True or (
+        isinstance(value, str) and value.strip().lower() in ("true", "yes", "on", "y")
+    )
+
+
 # Host groups that grant root-equivalent access to files, devices or the container runtime.
 PRIVILEGED_GROUPS: frozenset[str] = frozenset(
     {"0", "root", "docker", "wheel", "sudo", "disk", "shadow", "adm"}
@@ -38,7 +45,7 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
     findings: list[Finding] = []
 
     # CG001: privileged: true
-    if cfg.get("privileged") is True:
+    if is_enabled(cfg.get("privileged")):
         findings.append(
             Finding(
                 rule_id="CG001",

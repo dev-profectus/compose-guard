@@ -64,3 +64,18 @@ def test_cg017_reads_the_long_devices_syntax(tmp_path: Path, extra: str) -> None
 )
 def test_cg017_ignores_a_harmless_long_device(tmp_path: Path, extra: str) -> None:
     assert "CG017" not in _findings(tmp_path, extra)
+
+
+# --- CG001: "privileged" written as a string ------------------------------------------------
+
+
+@pytest.mark.parametrize("extra", ['privileged: "true"', "privileged: 'True'", 'privileged: "yes"'])
+def test_cg001_flags_privileged_written_as_a_string(tmp_path: Path, extra: str) -> None:
+    assert _findings(tmp_path, extra)["CG001"].severity is Severity.CRITICAL
+
+
+@pytest.mark.parametrize(
+    "extra", ["privileged: false", 'privileged: "false"', 'privileged: "${PRIVILEGED:-false}"']
+)
+def test_cg001_ignores_a_service_that_is_not_privileged(tmp_path: Path, extra: str) -> None:
+    assert "CG001" not in _findings(tmp_path, extra)
