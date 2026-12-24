@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 from compose_guard.models import SEVERITY_RANK, Finding, ScanReport
-from compose_guard.parser import load_compose_file
+from compose_guard.parser import load_compose
 from compose_guard.rules.exposure import check_exposure_rules
 from compose_guard.rules.mounts import check_mount_rules
-from compose_guard.rules.privilege import check_privilege_rules
+from compose_guard.rules.privilege import LIFECYCLE_HOOKS, check_privilege_rules
 from compose_guard.rules.runtime import check_runtime_rules
 
 
@@ -53,13 +55,49 @@ RULE_CATALOG: tuple[dict[str, str], ...] = (
 )
 
 
+def _check_container(name: str, cfg: dict[str, Any]) -> list[Finding]:
+    return [
+        *check_privilege_rules(name, cfg),
+        *check_exposure_rules(name, cfg),
+        *check_runtime_rules(name, cfg),
+        *check_mount_rules(name, cfg),
+    ]
+
+
+def _check_with_steps(name: str, cfg: dict[str, Any]) -> list[Finding]:
+    """Evaluate a container and those its 'pre_start' steps run before it.
+
+    A step inherits the container's settings and may override any of them, so only what the
+    container itself does not already report is added.
+    """
+    findings = _check_container(name, cfg)
+    steps = cfg.get("pre_start")
+    if not isinstance(steps, list):
+        return findings
+    known = {(f.rule_id, f.detail) for f in findings}
+    # CG033 already reports a privileged hook.
+    inherited = {k: v for k, v in cfg.items() if k not in LIFECYCLE_HOOKS}
+    for number, step in enumerate(steps, start=1):
+        if not isinstance(step, dict):
+            continue
+        own = {k: v for k, v in step.items() if k != "privileged"}
+        findings.extend(
+            replace(f, detail=f"In 'pre_start' step {number}: {f.detail}")
+            for f in _check_container(name, {**inherited, **own})
+            if (f.rule_id, f.detail) not in known
+        )
+    return findings
+
+
 def scan_compose_file(
     path: Path,
     ignore_rules: set[str] | None = None,
     ignore_services: dict[str, set[str]] | None = None,
 ) -> ScanReport:
     """Parse and evaluate all security rules against a Docker Compose file."""
-    services = load_compose_file(path)
+    compose = load_compose(path)
+    containers = [*compose.services.items()]
+    containers += [(f"jobs.{name}", cfg) for name, cfg in compose.jobs.items()]
     global_ignored = {r.strip().upper() for r in (ignore_rules or set()) if r.strip()}
     svc_ignored = {
         svc: {r.strip().upper() for r in rules if r.strip()}
@@ -67,18 +105,13 @@ def scan_compose_file(
     }
     findings: list[Finding] = []
 
-    for service_name, service_cfg in services.items():
-        raw_findings: list[Finding] = []
-        raw_findings.extend(check_privilege_rules(service_name, service_cfg))
-        raw_findings.extend(check_exposure_rules(service_name, service_cfg))
-        raw_findings.extend(check_runtime_rules(service_name, service_cfg))
-        raw_findings.extend(check_mount_rules(service_name, service_cfg))
-        excluded = global_ignored | svc_ignored.get(service_name, set())
-        findings.extend(f for f in raw_findings if f.rule_id not in excluded)
+    for name, cfg in containers:
+        excluded = global_ignored | svc_ignored.get(name, set())
+        findings.extend(f for f in _check_with_steps(name, cfg) if f.rule_id not in excluded)
 
     findings.sort(key=lambda f: (-SEVERITY_RANK[f.severity], f.service, f.rule_id))
     return ScanReport(
         target=str(path),
-        services_scanned=len(services),
+        services_scanned=len(containers),
         findings=findings,
     )

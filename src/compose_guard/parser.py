@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import codecs
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -131,11 +132,44 @@ def resolve_container(cfg: dict[str, Any]) -> dict[str, Any]:
 
     'environment' stays as written: CG007 tells a literal from an externalized value.
     """
-    return {k: v if k == "environment" else resolve_tree(v) for k, v in cfg.items()}
+    resolved: dict[str, Any] = {}
+    for key, value in cfg.items():
+        if key == "pre_start" and isinstance(value, list):  # steps are containers too
+            value = [resolve_container(s) if isinstance(s, dict) else s for s in value]
+        elif key != "environment":
+            value = resolve_tree(value)
+        resolved[key] = value
+    return resolved
+
+
+def _containers(document: dict[str, Any], section: str, path: Path) -> dict[str, dict[str, Any]]:
+    """Return a section that maps names to container definitions, with defaults resolved."""
+    containers = document.get(section)
+    if containers is None:
+        return {}
+    if not isinstance(containers, dict):
+        raise ComposeParseError(f"{path} has a non-mapping '{section}' section.")
+    return {
+        str(name): resolve_container(cfg) if isinstance(cfg, dict) else {}
+        for name, cfg in containers.items()
+    }
+
+
+@dataclass(frozen=True)
+class ComposeFile:
+    """The parts of a Compose file that decide what its containers can reach."""
+
+    services: dict[str, dict[str, Any]]
+    jobs: dict[str, dict[str, Any]]
 
 
 def load_compose_file(path: Path) -> dict[str, dict[str, Any]]:
     """Load a compose file with a safe YAML loader and return its services mapping."""
+    return load_compose(path).services
+
+
+def load_compose(path: Path) -> ComposeFile:
+    """Load a compose file with a safe YAML loader."""
     try:
         raw_text = decode_compose_bytes(path.read_bytes())
         data = load_yaml_text(raw_text)
@@ -156,17 +190,11 @@ def load_compose_file(path: Path) -> dict[str, dict[str, Any]]:
     except ComposeParseError as exc:
         raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
 
-    services = data.get("services")
-    if services is None:
-        return {}
-    if not isinstance(services, dict):
-        raise ComposeParseError(f"{path} has a non-mapping 'services' section.")
-
     try:
-        return {
-            str(name): resolve_container(cfg) if isinstance(cfg, dict) else {}
-            for name, cfg in services.items()
-        }
+        return ComposeFile(
+            services=_containers(data, "services", path),
+            jobs=_containers(data, "jobs", path),
+        )
     except InterpolationError as exc:
         raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
 
