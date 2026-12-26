@@ -80,3 +80,10 @@ def test_baseline_holds_no_values_from_the_file(repo: Path) -> None:
     assert main(["compose.yml", "--write-baseline", "baseline.json"]) == 0
     recorded = (repo / "baseline.json").read_text()
     assert "hunter2" not in recorded and "NET_ADMIN" not in recorded
+
+
+def test_a_compose_file_is_never_overwritten_by_a_baseline(repo: Path, capsys) -> None:
+    (repo / "other.yml").write_text(LEGACY)
+    assert main(["--write-baseline", "compose.yml", "other.yml"]) == 2
+    assert (repo / "compose.yml").read_text() == LEGACY
+    assert "Will not overwrite" in capsys.readouterr().err

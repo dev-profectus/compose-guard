@@ -39,6 +39,9 @@ def fingerprint(file: str, finding: Finding) -> str:
 
 def write_baseline(path: Path, reports: list[ScanReport]) -> int:
     """Record every current finding in ``path`` and return how many there are."""
+    # "--write-baseline a.yml b.yml" would otherwise replace a Compose file with JSON.
+    if path.suffix.lower() in (".yml", ".yaml"):
+        raise BaselineError(f"Will not overwrite a YAML file with a baseline: {path}")
     root = path.resolve().parent
     entries = []
     for report in reports:
