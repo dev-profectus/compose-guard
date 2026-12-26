@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.7.0] - 2026-12-26
 ### Added
 - `--format github`: one GitHub Actions annotation per finding, with text from the scanned file escaped.
 - `--baseline <file>` and `--write-baseline <file>`: report and fail only on findings that are new.
