@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 
 from compose_guard import __version__
+from compose_guard.baseline import BaselineError, apply_baseline, load_baseline, write_baseline
 from compose_guard.config import ConfigError, GuardConfig, discover_config, load_config
 from compose_guard.html_report import reports_to_html
 from compose_guard.models import ScanReport, Severity
@@ -219,6 +220,19 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Exit with code 1 if any scanned file scores below this threshold (0-100).",
     )
+    baseline = parser.add_mutually_exclusive_group()
+    baseline.add_argument(
+        "--baseline",
+        type=Path,
+        default=None,
+        help="Report and fail only on findings that are not in this baseline file.",
+    )
+    baseline.add_argument(
+        "--write-baseline",
+        type=Path,
+        default=None,
+        help="Record the current findings in this file, for --baseline, and exit.",
+    )
     parser.add_argument(
         "--version",
         action="version",
@@ -246,6 +260,12 @@ def main(argv: list[str] | None = None) -> int:
         return _error("target path is required unless --list-rules is set.")
 
     cli_ignored = {r.strip().upper() for r in args.ignore.split(",") if r.strip()}
+    known: Counter[str] = Counter()
+    if args.baseline is not None:
+        try:
+            known = load_baseline(args.baseline)
+        except BaselineError as exc:
+            return _error(exc)
     config_cache: dict[Path, GuardConfig] = {}
     seen: set[Path] = set()
     # Each report keeps the fail_on / min_score policy resolved for its own target.
@@ -295,6 +315,22 @@ def main(argv: list[str] | None = None) -> int:
         results.append((report, fail_on, min_score))
 
     reports = [r for r, _, _ in results]
+
+    if args.write_baseline is not None:
+        try:
+            count = write_baseline(args.write_baseline, reports)
+        except BaselineError as exc:
+            return _error(exc)
+        print(_one_line(f"Baseline with {count} finding(s) written to {args.write_baseline}"))
+        return 0
+
+    if args.baseline is not None:
+        reports, hidden = apply_baseline(reports, known, args.baseline)
+        results = [
+            (new, fail_on, min_score)
+            for new, (_, fail_on, min_score) in zip(reports, results, strict=True)
+        ]
+        print(f"Baseline: {hidden} known finding(s) not reported.", file=sys.stderr)
 
     if args.format == "json":
         payload = {"reports": [r.to_dict() for r in reports]}
