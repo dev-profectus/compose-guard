@@ -117,6 +117,51 @@ def format_summary_report(reports: list[ScanReport]) -> str:
     return "\n".join(lines)
 
 
+# GitHub shows errors and warnings on the changed files; LOW findings are only notices.
+_GITHUB_LEVELS = {
+    Severity.CRITICAL: "error",
+    Severity.HIGH: "error",
+    Severity.MEDIUM: "warning",
+    Severity.LOW: "notice",
+}
+
+
+def _github_data(text: str) -> str:
+    """Escape the message of a workflow command: no text can start a line of its own.
+
+    The runner reads a command only at the start of a line, so a '::' further on is plain text.
+    """
+    text = "".join(ch if ch.isprintable() or ch in "\r\n" else " " for ch in text)
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def _github_property(text: str) -> str:
+    """Escape a property value: ':' and ',' would end it or the property list."""
+    return _github_data(text).replace(":", "%3A").replace(",", "%2C")
+
+
+def _workspace_path(target: str) -> str:
+    """Path relative to the working directory, which in a workflow is the checkout."""
+    try:
+        return Path(target).resolve().relative_to(Path.cwd()).as_posix()
+    except ValueError:
+        return Path(target).as_posix()
+
+
+def format_github_report(reports: list[ScanReport]) -> str:
+    """Render one GitHub Actions workflow command (annotation) per finding."""
+    lines: list[str] = []
+    for report in reports:
+        path = _github_property(_workspace_path(report.target))
+        for f in report.findings:
+            title = _github_property(f"compose-guard {f.rule_id} ({f.severity.value})")
+            message = _github_data(
+                f"{f.service}: {f.title}. {f.detail} Fix: {f.remediation} [{f.reference}]"
+            )
+            lines.append(f"::{_GITHUB_LEVELS[f.severity]} file={path},title={title}::{message}")
+    return "\n".join(lines)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compose-guard",
@@ -137,9 +182,12 @@ def build_parser() -> argparse.ArgumentParser:
     output = parser.add_mutually_exclusive_group()
     output.add_argument(
         "--format",
-        choices=("text", "json", "sarif", "markdown", "html", "summary"),
+        choices=("text", "json", "sarif", "markdown", "html", "summary", "github"),
         default="text",
-        help="Output format: text, json, sarif, markdown, html, or summary (default: text).",
+        help=(
+            "Output format: text, json, sarif, markdown, html, summary, or github "
+            "(Actions annotations) (default: text)."
+        ),
     )
     output.add_argument(
         "--summary",
@@ -259,6 +307,9 @@ def main(argv: list[str] | None = None) -> int:
         print(reports_to_html(reports))
     elif args.format == "summary":
         print(format_summary_report(reports))
+    elif args.format == "github":
+        if annotations := format_github_report(reports):
+            print(annotations)
     else:
         print(format_text_report(reports))
 
