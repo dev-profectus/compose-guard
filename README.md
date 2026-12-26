@@ -1,6 +1,6 @@
 # compose-guard
 
-> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG034`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
+> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG035`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
 
 [![CI & Security](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -9,7 +9,7 @@
 
 ---
 
-## Security Rules (`CG001–CG034`)
+## Security Rules (`CG001–CG035`)
 
 | Rule | Severity | Check | Reference |
 | :--- | :--- | :--- | :--- |
@@ -47,6 +47,7 @@
 | **`CG032`** | `HIGH` | `device_cgroup_rules` that open every device, any block device (disks) or host memory (`c 1:1`, `1:2`, `1:4`) for reading or writing. Rules for serial, USB, video or GPU classes are fine | CIS Docker 5.17 |
 | **`CG033`** | `HIGH` | A `post_start`, `pre_start` or `pre_stop` hook with `privileged: true`, even when the service itself is not privileged | CIS Docker 5.4 |
 | **`CG034`** | `MEDIUM` | Configuration that comes from a file outside the scan (`include`, or `extends` with another `file`). Files scanned in the same run do not count | CWE-829 |
+| **`CG035`** | `HIGH` | The image build has access to the host: `build.privileged: true`, `build.network: host` or the `security.insecure` / `network.host` entitlements | CWE-250 |
 
 **What is analysed:** every container the file starts, that is `services`, `jobs` (reported as `jobs.<name>`) and the steps of `pre_start`. A `${VAR:-default}` is judged by its default, because that is what Compose uses when the variable is not set; a variable without a default is not judged. Host paths behind a named volume (`driver_opts`), a config or a secret count as bind mounts. The reviewed limits are in [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
 

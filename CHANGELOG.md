@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- **CG035** (`HIGH`, CWE-250): an image build with access to the host (`build.privileged`, `build.network: host`, `security.insecure` or `network.host` entitlements). `--list-rules` now lists 35. **A file that passed before may now fail.**
 
 ## [1.6.1] - 2026-12-24
 ### Security
