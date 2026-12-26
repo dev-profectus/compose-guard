@@ -55,6 +55,7 @@ RULE_CATALOG: tuple[dict[str, str], ...] = (
     _r("CG032", "HIGH", "Device cgroup rule opens disks or host memory", "CIS 5.17"),
     _r("CG033", "HIGH", "Privileged lifecycle hook", "CIS 5.4"),
     _r("CG034", "MEDIUM", "Configuration from a file that was not scanned", "CWE-829"),
+    _r("CG035", "HIGH", "Image build with access to the host", "CWE-250"),
 )
 
 

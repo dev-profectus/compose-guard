@@ -1,4 +1,4 @@
-"""Privilege escalation and runtime hardening rules (CG001-CG004, CG014-CG015, CG020, CG022)."""
+"""Privilege escalation and runtime hardening rules (CG001-CG004, CG014-CG022, CG035)."""
 
 from __future__ import annotations
 
@@ -58,8 +58,23 @@ PRIVILEGED_GROUPS: frozenset[str] = frozenset(
 )
 
 
+def _privileged_build(cfg: dict[str, Any]) -> list[str]:
+    """Settings of 'build' that give the build's RUN steps access to the host."""
+    build = cfg.get("build")
+    if not isinstance(build, dict):
+        return []
+    found: list[str] = []
+    if is_enabled(build.get("privileged")):
+        found.append("privileged: true")
+    asked = {e.strip().lower() for e in normalize_str_list(build.get("entitlements"))}
+    found += [f"entitlements: {e}" for e in ("security.insecure", "network.host") if e in asked]
+    if str(build.get("network", "")).strip().lower() == "host":
+        found.append("network: host")
+    return found
+
+
 def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
-    """Evaluate CG001-CG004, CG014-CG015, CG020 and CG022 privilege rules for a single service."""
+    """Evaluate the privilege rules (see the module docstring) for a single service."""
     findings: list[Finding] = []
 
     # CG001: privileged: true
@@ -225,6 +240,20 @@ def check_privilege_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                 title="Privileged host group added to the container",
                 detail=f"'group_add' grants privileged groups: {', '.join(risky_groups)}.",
                 remediation="Remove it from 'group_add' or use a dedicated unprivileged GID.",
+                reference="CWE-250",
+            )
+        )
+
+    # CG035: the image build runs with host access, before the container ever starts
+    if build_access := _privileged_build(cfg):
+        findings.append(
+            Finding(
+                rule_id="CG035",
+                severity=Severity.HIGH,
+                service=service,
+                title="Image build runs with access to the host",
+                detail=f"'build' sets {', '.join(build_access)}: its RUN steps reach the host.",
+                remediation="Remove them from 'build' and build the image without host access.",
                 reference="CWE-250",
             )
         )
