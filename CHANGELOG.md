@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Added
+- `--format github`: one GitHub Actions annotation per finding, with text from the scanned file escaped.
+- `--baseline <file>` and `--write-baseline <file>`: report and fail only on findings that are new.
 - **CG035** (`HIGH`, CWE-250): an image build with access to the host (`build.privileged`, `build.network: host`, `security.insecure` or `network.host` entitlements). `--list-rules` now lists 35. **A file that passed before may now fail.**
 
 ## [1.6.1] - 2026-12-24

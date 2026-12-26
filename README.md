@@ -73,6 +73,22 @@ compose-guard ./stacks --summary
 # stacks/media/compose.yml: 75/100 B C=1 H=0 M=0 L=0
 ```
 
+### GitHub Actions annotations
+```bash
+compose-guard docker-compose.yml --format github
+```
+One workflow command per finding, so it appears on the run and on the changed files of a pull request: `CRITICAL` and `HIGH` as `::error`, `MEDIUM` as `::warning`, `LOW` as `::notice`. Text from the scanned file is escaped and cannot add commands. Run it from the repository root, so that the file paths match. GitHub shows at most 10 annotations of each level per step; the exit code counts every finding. Not in the published action or image yet: install from source.
+
+### Adopting it on an existing repository
+```bash
+# Once, from the current state; commit the file
+compose-guard ./stacks --write-baseline .compose-guard-baseline.json
+
+# From then on, only findings that are not in it are reported and can fail the run
+compose-guard ./stacks --baseline .compose-guard-baseline.json
+```
+A finding is recognised by its file (relative to the baseline), rule, service and detail, so renaming a file or service, or making a known problem worse, reports it again. `--min-score`, the score and every report format judge only the new findings. The file holds hashes, rule IDs, service and file names, no values from your configuration. A change to it can hide findings: review it like code, and write it again after upgrading compose-guard if old findings reappear.
+
 ### GitHub Actions Step Summary
 ```bash
 compose-guard docker-compose.yml --format markdown >> "$GITHUB_STEP_SUMMARY"
