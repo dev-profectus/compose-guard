@@ -39,16 +39,18 @@ _LISTS: tuple[tuple[str, str, str], ...] = (
     ("CG020", "cap_drop", "ALL"),
 )
 FIXABLE_RULES = frozenset(rule for rule, _, _ in (*_SCALARS, *_LISTS))
-# A limit written another way, even as "unlimited", is the author's choice.
+# A limit written another way, even as "unlimited", is the author's choice. Compose also rejects
+# a service limit next to a 'deploy.resources.limits' that does not repeat it, even an empty one.
+_DEPLOY_LIMITS = ("deploy", "resources", "limits")
 _ALTERNATIVES: dict[str, tuple[tuple[str, ...], ...]] = {
     "mem_limit": (
+        _DEPLOY_LIMITS,
         ("mem_reservation",),
         ("memswap_limit",),
-        ("deploy", "resources", "limits", "memory"),
         ("deploy", "resources", "reservations", "memory"),
     ),
-    "pids_limit": (("deploy", "resources", "limits", "pids"),),
-    "cpus": (("cpu_quota",), ("deploy", "resources", "limits", "cpus")),
+    "pids_limit": (_DEPLOY_LIMITS,),
+    "cpus": (_DEPLOY_LIMITS, ("cpu_quota",)),
 }
 _BOMS = (
     (codecs.BOM_UTF32_LE, "utf-32-le"),

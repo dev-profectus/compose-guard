@@ -154,6 +154,7 @@ def test_a_shared_or_merged_list_is_not_edited(tmp_path: Path) -> None:
     "setting",
     [
         "deploy: {resources: {limits: {memory: 1g, cpus: '2', pids: 50}}}",
+        "deploy: {resources: {reservations: {memory: 1g}}}",
         "mem_reservation: 1g\n    cpu_quota: 50000\n    pids_limit: 0",
         "memswap_limit: 256m",
     ],
@@ -165,6 +166,20 @@ def test_a_limit_written_another_way_is_not_contradicted(tmp_path: Path, setting
 
     web = load_yaml_text(path.read_text(encoding="utf-8"))["services"]["web"]
     assert "mem_limit" not in web
+
+
+def test_no_service_limit_is_added_next_to_deploy_limits(tmp_path: Path) -> None:
+    """Compose rejects 'cpus' beside 'deploy.resources.limits' that only sets 'memory'."""
+    path = _write(
+        tmp_path,
+        "services:\n  web:\n    image: nginx\n    deploy: {resources: {limits: {memory: 1g}}}\n",
+    )
+
+    assert main([str(path), "--fix", "--write"]) == 0
+
+    web = load_yaml_text(path.read_text(encoding="utf-8"))["services"]["web"]
+    assert {"mem_limit", "cpus", "pids_limit"}.isdisjoint(web)
+    assert web["cap_drop"] == ["ALL"]
 
 
 def test_ignored_rules_are_not_fixed(tmp_path: Path) -> None:
@@ -313,7 +328,8 @@ def test_docker_compose_accepts_the_patched_file(tmp_path: Path) -> None:
         tmp_path,
         SAMPLE + "  worker:\n    image: redis:7\n    deploy:\n      resources:\n"
         "        limits:\n          memory: 1g\n  cache:\n    image: redis:7\n"
-        "    mem_reservation: 1g\n",
+        "    mem_reservation: 1g\n  queue:\n    image: redis:7\n    deploy:\n      replicas: 2\n"
+        "      resources:\n        reservations:\n          memory: 1g\n",
     )
     assert main([str(path), "--fix", "--write"]) == 0
 
