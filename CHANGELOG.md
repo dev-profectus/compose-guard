@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Security
+- No output format or error message carries the runner's legacy `##[command]` form, which it reads anywhere in a log line: a service or folder name could run `add-mask` or `stop-commands` in a workflow.
 
 ## [1.7.0] - 2026-12-26
 ### Added

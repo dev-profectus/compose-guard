@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+
+import pytest
+
 from compose_guard.cli import format_github_report, main
 from compose_guard.models import Finding, ScanReport, Severity
 
@@ -49,3 +53,28 @@ def test_cli_prints_relative_paths_and_keeps_the_exit_code(tmp_path, monkeypatch
     lines = capsys.readouterr().out.splitlines()
     assert lines and all(line.startswith("::") for line in lines)
     assert any(line.startswith("::error file=stack/compose.yml,") for line in lines)
+
+
+# The runner also reads the legacy "##[command]" form, anywhere in a line.
+@pytest.mark.parametrize("fmt", ["text", "summary", "markdown", "html", "json", "sarif", "github"])
+def test_no_format_prints_a_legacy_runner_command(tmp_path, monkeypatch, capsys, fmt: str) -> None:
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "##[stop-commands]t"
+    folder.mkdir()
+    (folder / "compose.yml").write_text(
+        'services:\n  "##[add-mask]x":\n    image: nginx:1.27\n    privileged: true\n'
+    )
+    main([str(folder / "compose.yml"), "--format", fmt])
+    out = capsys.readouterr().out
+    if fmt == "github":  # a line that starts with "::" is read as that command only
+        assert all(line.startswith("::") for line in out.splitlines())
+    else:
+        assert "##[" not in out
+    if fmt in ("json", "sarif"):
+        assert "##[add-mask]x" in json.dumps(json.loads(out))  # the data is unchanged
+
+
+def test_an_error_prints_no_legacy_runner_command(tmp_path, capsys) -> None:
+    assert main([str(tmp_path / "##[add-mask]missing.yml")]) == 2
+    err = capsys.readouterr().err
+    assert "add-mask" in err and "##[" not in err

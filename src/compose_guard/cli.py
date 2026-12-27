@@ -35,9 +35,14 @@ def discover_compose_files(target: Path) -> list[Path]:
     raise FileNotFoundError(f"Path not found: {target}")
 
 
+def _no_legacy_command(text: str) -> str:
+    """The Actions runner reads the old "##[command]" form anywhere in a log line."""
+    return text.replace("##[", "## [")
+
+
 def _one_line(text: str) -> str:
     """Text from a scanned file must not forge extra lines or commands in a CI log."""
-    return "".join(ch if ch.isprintable() else " " for ch in text)
+    return _no_legacy_command("".join(ch if ch.isprintable() else " " for ch in text))
 
 
 def _error(message: object) -> int:
@@ -109,7 +114,9 @@ def format_summary_report(reports: list[ScanReport]) -> str:
     for report in reports:
         counts = Counter(f.severity for f in report.findings)
         # A file name with line breaks or escape codes must not forge extra lines in CI logs.
-        target = "".join(ch if ch.isprintable() else "?" for ch in report.target)
+        target = _no_legacy_command(
+            "".join(ch if ch.isprintable() else "?" for ch in report.target)
+        )
         lines.append(
             f"{target}: {report.score}/100 {report.grade} "
             f"C={counts[Severity.CRITICAL]} H={counts[Severity.HIGH]} "
@@ -334,13 +341,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.format == "json":
         payload = {"reports": [r.to_dict() for r in reports]}
-        print(json.dumps(payload, indent=2))
+        # "\u0023" is "#": the same data, but nothing the runner takes for a command.
+        print(json.dumps(payload, indent=2).replace("##[", "#\\u0023["))
     elif args.format == "sarif":
-        print(json.dumps(reports_to_sarif(reports), indent=2))
+        print(json.dumps(reports_to_sarif(reports), indent=2).replace("##[", "#\\u0023["))
     elif args.format == "markdown":
         print(format_markdown_report(reports))
     elif args.format == "html":
-        print(reports_to_html(reports))
+        print(reports_to_html(reports).replace("##[", "#&#35;["))
     elif args.format == "summary":
         print(format_summary_report(reports))
     elif args.format == "github":
