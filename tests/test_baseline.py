@@ -87,3 +87,48 @@ def test_a_compose_file_is_never_overwritten_by_a_baseline(repo: Path, capsys) -
     assert main(["--write-baseline", "compose.yml", "other.yml"]) == 2
     assert (repo / "compose.yml").read_text() == LEGACY
     assert "Will not overwrite" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "[" * 100_000,
+        '{"tool":"compose-guard","version":1,"findings":[],"x":' + "9" * 10_000 + "}",
+        '{"tool":"compose-guard","version":1,"findings":[' + " " * (5 * 1024 * 1024) + "]}",
+    ],
+    ids=["deeply-nested", "huge-integer", "over-the-size-limit"],
+)
+def test_a_hostile_baseline_is_a_clean_error(repo: Path, capsys, content: str) -> None:
+    (repo / "baseline.json").write_text(content)
+    assert main(["compose.yml", "--baseline", "baseline.json"]) == 2
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_a_baseline_that_could_not_be_read_back_is_not_written(
+    repo: Path, capsys, monkeypatch
+) -> None:
+    before = (repo / "baseline.json").read_bytes()
+    monkeypatch.setattr("compose_guard.baseline.MAX_BASELINE_BYTES", 40)
+    assert main(["compose.yml", "--write-baseline", "baseline.json"]) == 2
+    assert (repo / "baseline.json").read_bytes() == before
+
+
+def _link(link: Path, to: Path) -> None:
+    try:
+        link.symlink_to(to)
+    except OSError:
+        pytest.skip("this system does not allow symlinks")
+
+
+@pytest.mark.parametrize("victim", ["compose.yml", "outside.txt"])
+def test_a_baseline_is_never_written_through_a_symlink(repo: Path, capsys, victim: str) -> None:
+    (repo / "outside.txt").write_text("keep me\n")
+    _link(repo / "linked.json", repo / victim)
+    before = (repo / victim).read_bytes()
+    assert main(["compose.yml", "--write-baseline", "linked.json"]) == 2
+    assert (repo / victim).read_bytes() == before
+
+
+def test_a_baseline_that_is_not_a_regular_file_is_refused(repo: Path, capsys) -> None:
+    (repo / "folder.json").mkdir()
+    assert main(["compose.yml", "--baseline", "folder.json"]) == 2

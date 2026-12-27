@@ -42,6 +42,9 @@ def write_baseline(path: Path, reports: list[ScanReport]) -> int:
     # "--write-baseline a.yml b.yml" would otherwise replace a Compose file with JSON.
     if path.suffix.lower() in (".yml", ".yaml"):
         raise BaselineError(f"Will not overwrite a YAML file with a baseline: {path}")
+    # A link committed to a repository would make the write land wherever it points.
+    if path.is_symlink():
+        raise BaselineError(f"Will not write a baseline through a symbolic link: {path}")
     root = path.resolve().parent
     entries = []
     for report in reports:
@@ -56,8 +59,13 @@ def write_baseline(path: Path, reports: list[ScanReport]) -> int:
             for f in report.findings
         ]
     payload = {"tool": "compose-guard", "version": BASELINE_VERSION, "findings": entries}
+    text = json.dumps(payload, indent=2) + "\n"
+    if len(text) > MAX_BASELINE_BYTES:
+        raise BaselineError(
+            f"Too many findings: the baseline would be larger than {MAX_BASELINE_BYTES} bytes"
+        )
     try:
-        path.write_text(json.dumps(payload, indent=2) + "\n", encoding="ascii")
+        path.write_text(text, encoding="ascii")
     except OSError as exc:
         raise BaselineError(f"Cannot write baseline {path}: {exc.strerror or exc}") from exc
     return len(entries)
@@ -65,6 +73,9 @@ def write_baseline(path: Path, reports: list[ScanReport]) -> int:
 
 def load_baseline(path: Path) -> Counter[str]:
     """Return how many times each fingerprint is recorded."""
+    # Opening a pipe would wait forever for a writer.
+    if path.exists() and not path.is_file():
+        raise BaselineError(f"Baseline {path} is not a regular file")
     try:
         with path.open("rb") as handle:
             raw = handle.read(MAX_BASELINE_BYTES + 1)
@@ -73,7 +84,9 @@ def load_baseline(path: Path) -> Counter[str]:
         data = json.loads(raw.decode("utf-8-sig"))
     except OSError as exc:
         raise BaselineError(f"Cannot read baseline {path}: {exc.strerror or exc}") from exc
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+    except BaselineError:
+        raise
+    except (ValueError, RecursionError) as exc:  # also integers too long to convert
         raise BaselineError(f"Baseline {path} is not valid JSON") from exc
     entries = data.get("findings") if isinstance(data, dict) else None
     if (

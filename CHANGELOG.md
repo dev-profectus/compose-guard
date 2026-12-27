@@ -3,6 +3,7 @@
 ## [Unreleased]
 ### Security
 - No output format or error message carries the runner's legacy `##[command]` form, which it reads anywhere in a log line: a service or folder name could run `add-mask` or `stop-commands` in a workflow.
+- `--write-baseline` refuses a symbolic link, which could make it overwrite any file; a baseline too large to be read back, a number too long to parse and a pipe or folder given as `--baseline` end in a clean error.
 
 ## [1.7.0] - 2026-12-26
 ### Added
