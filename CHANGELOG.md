@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.9.0] - 2026-12-27
 ### Added
 - `--fix` shows a unified diff that adds the missing hardening settings: `cap_drop: [ALL]` (CG020), `no-new-privileges:true` (CG004), `read_only: true` (CG009), `mem_limit` (CG010), `pids_limit` (CG018) and `cpus` (CG021). Nothing is written without `--write`; `--fix-diff` never writes. Lines are inserted into the file as written, existing values are never changed, symbolic links are refused, and context lines of the diff that may hold a secret are hidden.
 
