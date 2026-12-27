@@ -174,7 +174,16 @@ class ComposeFile:
 
     services: dict[str, dict[str, Any]]
     jobs: dict[str, dict[str, Any]]
-    include: Any = None
+
+
+def load_compose(path: Path) -> ComposeFile:
+    """Load one compose file with a safe YAML loader, without following includes."""
+    document = load_document(path)
+    try:
+        host_mounts = host_mounts_of([document])
+    except InterpolationError as exc:
+        raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
+    return resolve_services(document, host_mounts, path)
 
 
 def load_compose_file(path: Path) -> dict[str, dict[str, Any]]:
@@ -182,8 +191,8 @@ def load_compose_file(path: Path) -> dict[str, dict[str, Any]]:
     return load_compose(path).services
 
 
-def load_compose(path: Path) -> ComposeFile:
-    """Load a compose file with a safe YAML loader."""
+def load_document(path: Path) -> dict[str, Any]:
+    """Read one YAML file safely and return its top-level mapping, as written."""
     try:
         raw_text = decode_compose_bytes(path.read_bytes())
         data = load_yaml_text(raw_text)
@@ -203,15 +212,32 @@ def load_compose(path: Path) -> ComposeFile:
         _check_expanded_size(data)
     except ComposeParseError as exc:
         raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
+    return data
 
+
+def host_mounts_of(documents: list[dict[str, Any]]) -> HostMounts:
+    """The named volumes, configs and secrets that any of these files declares.
+
+    A service may mount one that an included file declares, and the other way round.
+    """
+    merged: dict[str, dict[Any, Any]] = {"volumes": {}, "configs": {}, "secrets": {}}
+    for document in documents:
+        for name, section in merged.items():
+            declared = resolve_tree(document.get(name))
+            if isinstance(declared, dict):
+                # An empty declaration does not hide the one that says where it leads.
+                section.update({k: v for k, v in declared.items() if v or k not in section})
+    return HostMounts(merged)
+
+
+def resolve_services(
+    document: dict[str, Any], host_mounts: HostMounts, path: Path
+) -> ComposeFile:
+    """The services and jobs of one document, ready for the rules."""
     try:
-        host_mounts = HostMounts(
-            {name: resolve_tree(data.get(name)) for name in ("volumes", "configs", "secrets")}
-        )
         return ComposeFile(
-            services=_containers(data, "services", host_mounts, path),
-            jobs=_containers(data, "jobs", host_mounts, path),
-            include=resolve_tree(data.get("include")),
+            services=_containers(document, "services", host_mounts, path),
+            jobs=_containers(document, "jobs", host_mounts, path),
         )
     except InterpolationError as exc:
         raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc

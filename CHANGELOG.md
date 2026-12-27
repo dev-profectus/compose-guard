@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- Local `include` files are followed inside the project folder: their services go through every rule, and volumes, configs and secrets are shared between files. `CG034` now means an include that was not followed (outside the project, link, missing, too large, merged list, cycle, limits) or an `extends` of another file. **A file that passed before may now fail.**
 ### Security
 - No output format or error message carries the runner's legacy `##[command]` form, which it reads anywhere in a log line: a service or folder name could run `add-mask` or `stop-commands` in a workflow.
 - `--write-baseline` refuses a symbolic link, which could make it overwrite any file; a baseline too large to be read back, a number too long to parse and a pipe or folder given as `--baseline` end in a clean error.

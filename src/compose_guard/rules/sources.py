@@ -10,15 +10,6 @@ from typing import Any
 from compose_guard.models import Finding, Severity
 
 
-def included_files(raw: Any) -> list[str]:
-    """Paths named by a top-level 'include', in its short and long forms."""
-    files: list[str] = []
-    for entry in raw if isinstance(raw, list) else [raw]:
-        path = entry.get("path") if isinstance(entry, dict) else entry
-        files.extend(p for p in (path if isinstance(path, list) else [path]) if isinstance(p, str))
-    return files
-
-
 def extended_file(cfg: dict[str, Any]) -> list[str]:
     """The file a container's 'extends' reads, or nothing when it names a service here."""
     extends = cfg.get("extends")
@@ -34,10 +25,15 @@ def _is_scanned(file: str, compose: Path, scanned: Collection[Path]) -> bool:
 
 
 def check_source_files(
-    name: str, files: list[str], compose: Path, scanned: Collection[Path]
+    name: str,
+    files: list[str],
+    compose: Path,
+    scanned: Collection[Path],
+    refused: Collection[str] = (),
 ) -> list[Finding]:
     """Evaluate CG034 for the files that an 'include' or an 'extends' brings in."""
-    missing = sorted({f for f in files if not _is_scanned(f, compose, scanned)})
+    unread = {f for f in files if not _is_scanned(f, compose, scanned)}
+    missing = sorted(unread.union(refused))
     if not missing:
         return []
     return [

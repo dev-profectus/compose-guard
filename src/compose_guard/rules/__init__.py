@@ -7,13 +7,15 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from compose_guard.includes import follow_includes
+from compose_guard.interpolation import InterpolationError
 from compose_guard.models import SEVERITY_RANK, Finding, ScanReport
-from compose_guard.parser import load_compose
+from compose_guard.parser import ComposeParseError, host_mounts_of, resolve_services
 from compose_guard.rules.exposure import check_exposure_rules
 from compose_guard.rules.mounts import check_mount_rules
 from compose_guard.rules.privilege import LIFECYCLE_HOOKS, check_privilege_rules
 from compose_guard.rules.runtime import check_runtime_rules
-from compose_guard.rules.sources import check_source_files, extended_file, included_files
+from compose_guard.rules.sources import check_source_files, extended_file
 
 
 def _r(rule_id: str, severity: str, title: str, reference: str) -> dict[str, str]:
@@ -104,20 +106,38 @@ def scan_compose_file(
     ``scanned`` holds the resolved paths of the files scanned in the same run: CG034 does not
     report configuration that comes from them.
     """
-    compose = load_compose(path)
-    containers = [*compose.services.items()]
-    containers += [(f"jobs.{name}", cfg) for name, cfg in compose.jobs.items()]
+    sources = follow_includes(path, scanned)
+    try:
+        host_mounts = host_mounts_of([source.document for source in sources])
+    except InterpolationError as exc:
+        raise ComposeParseError(f"Failed to parse {path}: {exc}") from exc
+    covered = {*scanned, *(source.path for source in sources)}
     global_ignored = {r.strip().upper() for r in (ignore_rules or set()) if r.strip()}
     svc_ignored = {
         svc: {r.strip().upper() for r in rules if r.strip()}
         for svc, rules in (ignore_services or {}).items()
     }
 
-    resolved = path.resolve()
-    raw = check_source_files("include", included_files(compose.include), resolved, scanned)
-    for name, cfg in containers:
-        raw += _check_with_steps(name, cfg)
-        raw += check_source_files(name, extended_file(cfg), resolved, scanned)
+    raw: list[Finding] = []
+    services = 0
+    for source in sources:
+        raw += check_source_files("include", [], source.path, covered, source.refused)
+        # An included file that is also a target of this run gets a report of its own.
+        if source.label and source.path in scanned:
+            continue
+        compose = resolve_services(source.document, host_mounts, source.path)
+        containers = [*compose.services.items()]
+        containers += [(f"jobs.{name}", cfg) for name, cfg in compose.jobs.items()]
+        services += len(containers)
+        for name, cfg in containers:
+            found = _check_with_steps(name, cfg)
+            found += check_source_files(name, extended_file(cfg), source.path, covered)
+            if source.label:
+                found = [
+                    replace(f, detail=f"In included file '{source.label}': {f.detail}")
+                    for f in found
+                ]
+            raw += found
     findings = [
         f for f in raw if f.rule_id not in global_ignored | svc_ignored.get(f.service, set())
     ]
@@ -125,6 +145,6 @@ def scan_compose_file(
     findings.sort(key=lambda f: (-SEVERITY_RANK[f.severity], f.service, f.rule_id))
     return ScanReport(
         target=str(path),
-        services_scanned=len(containers),
+        services_scanned=services,
         findings=findings,
     )

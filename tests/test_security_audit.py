@@ -411,6 +411,8 @@ def test_a_file_scanned_in_the_same_run_is_not_reported(
     main_file = tmp_path / "compose.yml"
     main_file.write_text(_service(top="include: [db/compose.yml]\n"), encoding="utf-8")
     assert main([str(tmp_path), "--fail-on", "low"]) == 0
+    assert main([str(main_file), "--fail-on", "low"]) == 0
+    main_file.write_text(_service(top="include: [db/missing.yml]\n"), encoding="utf-8")
     assert main([str(main_file), "--fail-on", "low"]) == 1
     assert "CG034 (include)" in capsys.readouterr().out
 

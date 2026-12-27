@@ -78,6 +78,6 @@ In G1 to G5 the scanned file scored 100/100 with the dangerous setting in place.
 ## Known limits
 
 - A variable without a default cannot be judged. `docker compose config` prints the final values, and its output can be scanned.
-- CG034 names the other file but does not follow it.
+- CG034 names the other file but does not follow it (since 1.8.0, local `include` files are followed; `extends` is not).
 - A named volume over a disk device (`type: ext4`) is not reported: it is also how a data disk is normally mounted.
 - Scanning a pull request uses the policy file of that same pull request. In CI, use `--config` with a file the author cannot change.

@@ -46,8 +46,12 @@
 | **`CG031`** | `CRITICAL` | `use_api_socket: true`: Compose mounts the engine API socket, with your registry credentials, into the container | CIS Docker 5.31 |
 | **`CG032`** | `HIGH` | `device_cgroup_rules` that open every device, any block device (disks) or host memory (`c 1:1`, `1:2`, `1:4`) for reading or writing. Rules for serial, USB, video or GPU classes are fine | CIS Docker 5.17 |
 | **`CG033`** | `HIGH` | A `post_start`, `pre_start` or `pre_stop` hook with `privileged: true`, even when the service itself is not privileged | CIS Docker 5.4 |
-| **`CG034`** | `MEDIUM` | Configuration that comes from a file outside the scan (`include`, or `extends` with another `file`). Files scanned in the same run do not count | CWE-829 |
+| **`CG034`** | `MEDIUM` | Configuration that is not covered: an `include` that is not followed (see below), or `extends` with another `file`. Files scanned in the same run do not count | CWE-829 |
 | **`CG035`** | `HIGH` | The image build has access to the host: `build.privileged: true`, `build.network: host` or the `security.insecure` / `network.host` entitlements | CWE-250 |
+
+### Files brought in by `include`
+
+Local files named by a top-level `include` are read and their services judged by every rule; a finding says which file it came from, and volumes, configs and secrets are shared between the files. The project is the folder of the scanned file. These are **not** followed, and raise `CG034`: a path outside the project (including absolute paths, URLs and `oci://`), a symbolic link or junction, a file that is missing, unreadable or larger than 1 MiB, a `path` list that merges several files, a cycle, more than 50 files or 10 levels. A path written with a variable is followed by its default and still reported. `extends` with another `file` is not followed.
 
 **What is analysed:** every container the file starts, that is `services`, `jobs` (reported as `jobs.<name>`) and the steps of `pre_start`. A `${VAR:-default}` is judged by its default, because that is what Compose uses when the variable is not set; a variable without a default is not judged. Host paths behind a named volume (`driver_opts`), a config or a secret count as bind mounts. The reviewed limits are in [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
 
