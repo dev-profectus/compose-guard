@@ -166,6 +166,29 @@ def _ssh_ports(cfg: dict[str, Any]) -> list[str]:
     return sorted(set(found))
 
 
+# Ports below 1024 that a public service is expected to use.
+WEB_PORTS = frozenset({80, 443})
+
+
+def _privileged_host_port(entry: Any) -> str | None:
+    """Return the entry when it publishes a host port below 1024 other than 80 and 443."""
+    if isinstance(entry, dict):
+        published = str(entry.get("published") or "")
+    else:
+        parts = split_short(str(entry).strip())
+        published = parts[-2] if len(parts) >= 2 else ""
+    first, _, last = published.strip().partition("-")
+    try:
+        low, high = max(int(first), 1), min(int(last or first), 1023)
+    except ValueError:
+        return None
+    if not any(port not in WEB_PORTS for port in range(low, high + 1)):
+        return None
+    if isinstance(entry, dict):
+        return f"{published}->{entry.get('target')}"
+    return str(entry).strip()
+
+
 def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
     """Evaluate CG005-CG008 exposure, secret, socket, and image tag rules."""
     findings: list[Finding] = []
@@ -275,6 +298,36 @@ def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
                     reference="CWE-1104",
                 )
             )
+
+    # CG036: privileged host port
+    entries = ports if isinstance(ports := cfg.get("ports"), list) else []
+    low_ports = sorted({m for e in entries if (m := _privileged_host_port(e)) is not None})
+    if low_ports:
+        findings.append(
+            Finding(
+                rule_id="CG036",
+                severity=Severity.LOW,
+                service=service,
+                title="Privileged host port published",
+                detail=f"Host ports below 1024 published: {', '.join(low_ports)}.",
+                remediation="Publish a port above 1023, or put a reverse proxy in front.",
+                reference="CIS Docker Benchmark 5.7",
+            )
+        )
+
+    # CG037: the default bridge, which every container without a network of its own shares
+    if str(cfg.get("network_mode", "")).strip().lower() == "bridge":
+        findings.append(
+            Finding(
+                rule_id="CG037",
+                severity=Severity.LOW,
+                service=service,
+                title="Container attached to the default bridge network",
+                detail="'network_mode: bridge' joins docker0, where containers reach each other.",
+                remediation="Remove 'network_mode' and use a network of the project.",
+                reference="CIS Docker Benchmark 5.29",
+            )
+        )
 
     # CG029: SSH port published or exposed
     ssh = _ssh_ports(cfg)

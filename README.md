@@ -1,6 +1,6 @@
 # compose-guard
 
-> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG035`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
+> Lightweight Python CLI static security analyzer and hardening linter for `docker-compose.yml` files — mapped to **CIS Docker Benchmark & CWE** (`CG001–CG037`) with a 0–100 security score, **SARIF 2.1.0** (GitHub Code Scanning), JSON and HTML reports, accepted-risk suppression, and a non-root GHCR container image.
 
 [![CI & Security](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/compose-guard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -9,7 +9,7 @@
 
 ---
 
-## Security Rules (`CG001–CG035`)
+## Security Rules (`CG001–CG037`)
 
 | Rule | Severity | Check | Reference |
 | :--- | :--- | :--- | :--- |
@@ -48,6 +48,8 @@
 | **`CG033`** | `HIGH` | A `post_start`, `pre_start` or `pre_stop` hook with `privileged: true`, even when the service itself is not privileged | CIS Docker 5.4 |
 | **`CG034`** | `MEDIUM` | Configuration that is not covered: an `include` that is not followed (see below), or `extends` with another `file`. Files scanned in the same run do not count | CWE-829 |
 | **`CG035`** | `HIGH` | The image build has access to the host: `build.privileged: true`, `build.network: host` or the `security.insecure` / `network.host` entitlements | CWE-250 |
+| **`CG036`** | `LOW` | A host port below 1024 published, other than 80 and 443 | CIS Docker 5.7 |
+| **`CG037`** | `LOW` | `network_mode: bridge`: the default `docker0` network | CIS Docker 5.29 |
 
 ### Files brought in by `include`
 

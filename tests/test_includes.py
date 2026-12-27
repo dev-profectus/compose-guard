@@ -169,3 +169,24 @@ def test_a_target_of_the_run_is_not_judged_twice(tmp_path: Path) -> None:
     other = _write(tmp_path, "a.yml", _service("a", "privileged: true"))
     main = _write(tmp_path, "compose.yml", "include: [a.yml]\n")
     assert scan_compose_file(main, scanned={main.resolve(), other.resolve()}).findings == []
+
+
+@pytest.mark.parametrize(
+    ("ports", "flagged"),
+    [
+        ('["127.0.0.1:25:25"]', True),
+        ('["127.0.0.1:1000-1100:1000-1100"]', True),
+        ('[{published: "53", target: 53, host_ip: 127.0.0.1}]', True),
+        ('["127.0.0.1:80:8080", "127.0.0.1:443:8443"]', False),
+        ('["127.0.0.1:8080:80", "127.0.0.1::80", "127.0.0.1:0:80"]', False),
+        ('["127.0.0.1:${PORT}:80"]', False),
+    ],
+)
+def test_privileged_host_ports(tmp_path: Path, ports: str, flagged: bool) -> None:
+    main = _write(tmp_path, "compose.yml", _service("web", f"ports: {ports}"))
+    assert ("CG036" in {f.rule_id for f in scan_compose_file(main).findings}) is flagged
+
+
+def test_the_default_bridge(tmp_path: Path) -> None:
+    main = _write(tmp_path, "compose.yml", _service("web", "network_mode: bridge"))
+    assert _found(scan_compose_file(main)) == [("CG037", "web")]

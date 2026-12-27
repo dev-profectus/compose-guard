@@ -58,6 +58,8 @@ RULE_CATALOG: tuple[dict[str, str], ...] = (
     _r("CG033", "HIGH", "Privileged lifecycle hook", "CIS 5.4"),
     _r("CG034", "MEDIUM", "Configuration from a file that was not scanned", "CWE-829"),
     _r("CG035", "HIGH", "Image build with access to the host", "CWE-250"),
+    _r("CG036", "LOW", "Privileged host port published", "CIS 5.7"),
+    _r("CG037", "LOW", "Default bridge network", "CIS 5.29"),
 )
 
 
