@@ -95,6 +95,29 @@ compose-guard ./stacks --baseline .compose-guard-baseline.json
 ```
 A finding is recognised by its file (relative to the baseline), rule, service and detail, so renaming a file or service, or making a known problem worse, reports it again. `--min-score`, the score and every report format judge only the new findings. The file holds hashes, rule IDs, service and file names, no values from your configuration. A change to it can hide findings: review it like code, and write it again after upgrading compose-guard if old findings reappear.
 
+### Fixing what can be fixed
+```bash
+# Show the diff; nothing is written (--fix-diff does the same and can never write)
+compose-guard docker-compose.yml --fix
+
+# Apply it
+compose-guard docker-compose.yml --fix --write
+```
+Adds, only where the setting is missing:
+
+| Rule | Added to the service |
+| :--- | :--- |
+| `CG020` | `cap_drop: [ALL]` (put first in a list you already have) |
+| `CG004` | `security_opt: [no-new-privileges:true]` |
+| `CG009` | `read_only: true` |
+| `CG010` | `mem_limit: 512m` |
+| `CG018` | `pids_limit: 256` |
+| `CG021` | `cpus: 1.0` |
+
+**Check that every service still starts.** A read-only root filesystem usually needs `tmpfs` or volumes for the paths the app writes to, some images need a capability back through `cap_add`, and the limits are starting values to tune.
+
+The rest of the file stays as written, comments included, and a second run changes nothing. A value you set is never changed, even a weak one (`read_only: false`), and the fixer says what it skipped and why: flow-style or anchored services, `extends`, merged or shared lists, a limit written under `deploy.resources`, included files (pass them as targets) and `jobs`. Rules you ignore are not fixed. Symbolic links are refused, and each file is replaced atomically. Context lines of the diff that may hold a secret show as `[hidden: may hold a secret]`, so read the diff and apply it with `--write` rather than `git apply`. `--fix` exits 0, or 2 on an error, and cannot be combined with `--format`, `--fail-on`, `--min-score` or a baseline. Not in the published action or image yet: install from source.
+
 ### GitHub Actions Step Summary
 ```bash
 compose-guard docker-compose.yml --format markdown >> "$GITHUB_STEP_SUMMARY"

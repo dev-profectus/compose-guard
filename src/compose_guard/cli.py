@@ -11,6 +11,7 @@ from pathlib import Path
 from compose_guard import __version__
 from compose_guard.baseline import BaselineError, apply_baseline, load_baseline, write_baseline
 from compose_guard.config import ConfigError, GuardConfig, discover_config, load_config
+from compose_guard.fix import FixError, FixPlan, plan_fix, write_fix
 from compose_guard.html_report import reports_to_html
 from compose_guard.models import ScanReport, Severity
 from compose_guard.parser import ComposeParseError
@@ -170,6 +171,55 @@ def format_github_report(reports: list[ScanReport]) -> str:
     return "\n".join(lines)
 
 
+def _report_fix(plan: FixPlan, *, write: bool) -> None:
+    """Say on stderr what was added to one file and what was left to its author."""
+    if plan.changed:
+        state = "written" if write else "not written"
+        summary = (
+            f"{plan.path}: {len(plan.applied)} setting(s) added, score "
+            f"{plan.score_before} -> {plan.score_after} ({state})"
+        )
+    else:
+        summary = f"{plan.path}: nothing to add, score {plan.score_before}"
+    print(_one_line(summary), file=sys.stderr)
+    for c in plan.skipped:
+        print(_one_line(f"  skipped {c.rule_id} ({c.service}): {c.text}"), file=sys.stderr)
+
+
+def _run_fix(
+    queue: list[tuple[Path, ScanReport]], roots: list[Path], *, write: bool
+) -> int:
+    """Show the patch of every file and, only when asked, write it."""
+    directories = [root.resolve() for root in roots if root.is_dir()]
+    plans: list[FixPlan] = []
+    try:
+        for path, report in queue:
+            # A linked folder inside a scanned one must not lead the write outside it.
+            inside = path in roots or any(
+                path.resolve().is_relative_to(root) for root in directories
+            )
+            if not inside:
+                raise FixError(f"{path} leads outside the scanned folder: not fixed.")
+            plans.append(plan_fix(path, report))
+        # Every patch is worked out before the first write.
+        for plan in plans:
+            if plan.diff:
+                print("\n".join(plan.diff), flush=True)
+            if write:
+                write_fix(plan)
+            _report_fix(plan, write=write)
+    except FixError as exc:
+        return _error(exc)
+
+    if any(plan.changed for plan in plans):
+        print(
+            "Check that each service still starts: 'read_only', 'cap_drop' and the limits can "
+            "break an app." + ("" if write else " Add --write to apply."),
+            file=sys.stderr,
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compose-guard",
@@ -227,6 +277,25 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Exit with code 1 if any scanned file scores below this threshold (0-100).",
     )
+    fix = parser.add_mutually_exclusive_group()
+    fix.add_argument(
+        "--fix",
+        action="store_true",
+        help=(
+            "Show a diff that adds cap_drop, no-new-privileges, read_only and resource limits "
+            "where they are missing. Nothing is written without --write."
+        ),
+    )
+    fix.add_argument(
+        "--fix-diff",
+        action="store_true",
+        help="Like --fix, and never writes.",
+    )
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help="With --fix: apply the diff to the files.",
+    )
     baseline = parser.add_mutually_exclusive_group()
     baseline.add_argument(
         "--baseline",
@@ -265,6 +334,20 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.targets:
         return _error("target path is required unless --list-rules is set.")
+    fixing = args.fix or args.fix_diff
+    if args.write and not args.fix:
+        return _error("--write only works with --fix.")
+    if fixing and (
+        args.format != "text"
+        or args.baseline
+        or args.write_baseline
+        or args.fail_on
+        or args.min_score is not None
+    ):
+        return _error(
+            "--fix cannot be combined with --format, --summary, --fail-on, --min-score "
+            "or a baseline."
+        )
 
     cli_ignored = {r.strip().upper() for r in args.ignore.split(",") if r.strip()}
     known: Counter[str] = Counter()
@@ -322,6 +405,10 @@ def main(argv: list[str] | None = None) -> int:
         results.append((report, fail_on, min_score))
 
     reports = [r for r, _, _ in results]
+
+    if fixing:
+        pairs = [(path, report) for (path, *_), report in zip(queue, reports, strict=True)]
+        return _run_fix(pairs, args.targets, write=args.write)
 
     if args.write_baseline is not None:
         try:
