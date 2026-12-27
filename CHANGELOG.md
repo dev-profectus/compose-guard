@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.8.0] - 2026-12-27
 ### Added
 - Local `include` files are followed inside the project folder: their services go through every rule, and volumes, configs and secrets are shared between files. `CG034` now means an include that was not followed (outside the project, link, missing, too large, merged list, cycle, limits) or an `extends` of another file. **A file that passed before may now fail.**
 - **CG036** (`LOW`, CIS Docker 5.7): a host port below 1024 published, other than 80 and 443.
