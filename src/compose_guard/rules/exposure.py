@@ -316,14 +316,16 @@ def check_exposure_rules(service: str, cfg: dict[str, Any]) -> list[Finding]:
         )
 
     # CG037: the default bridge, which every container without a network of its own shares
-    if str(cfg.get("network_mode", "")).strip().lower() == "bridge":
+    # ('default' is what the engine calls the same network).
+    mode = str(cfg.get("network_mode", "")).strip().lower()
+    if mode in ("bridge", "default"):
         findings.append(
             Finding(
                 rule_id="CG037",
                 severity=Severity.LOW,
                 service=service,
                 title="Container attached to the default bridge network",
-                detail="'network_mode: bridge' joins docker0, where containers reach each other.",
+                detail=f"'network_mode: {mode}' joins docker0, where containers reach each other.",
                 remediation="Remove 'network_mode' and use a network of the project.",
                 reference="CIS Docker Benchmark 5.29",
             )

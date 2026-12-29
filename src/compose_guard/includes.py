@@ -61,6 +61,8 @@ _is_junction = getattr(os.path, "isjunction", lambda _path: False)
 
 def _problem(path: Path, root: Path) -> str | None:
     """Why this path, already known to be under 'root', cannot be read."""
+    if path == root:  # "." or "sub/..": there is no part to look at below
+        return "not a file"
     current = root
     for part in path.relative_to(root).parts:
         current /= part

@@ -187,6 +187,15 @@ def test_privileged_host_ports(tmp_path: Path, ports: str, flagged: bool) -> Non
     assert ("CG036" in {f.rule_id for f in scan_compose_file(main).findings}) is flagged
 
 
-def test_the_default_bridge(tmp_path: Path) -> None:
-    main = _write(tmp_path, "compose.yml", _service("web", "network_mode: bridge"))
+@pytest.mark.parametrize("mode", ["bridge", "default", '"${MODE:-default}"'])
+def test_the_default_bridge(tmp_path: Path, mode: str) -> None:
+    main = _write(tmp_path, "compose.yml", _service("web", f"network_mode: {mode}"))
     assert _found(scan_compose_file(main)) == [("CG037", "web")]
+
+
+@pytest.mark.parametrize("path", [".", "./", "sub/.."])
+def test_the_project_folder_itself_is_not_a_file(tmp_path: Path, path: str) -> None:
+    main = _write(tmp_path, "compose.yml", _service("web", top=f'include: ["{path}"]\n'))
+    [finding] = scan_compose_file(main).findings
+    assert finding.rule_id == "CG034"
+    assert "not a file" in finding.detail
