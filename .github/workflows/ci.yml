@@ -48,7 +48,7 @@ jobs:
       - name: Run Ruff
         run: |
           python -m pip install --upgrade pip ruff
-          ruff check src/ tests/
+          ruff check src/ tests/ scripts/
 
   sast:
     name: Python SAST (Bandit)
@@ -65,7 +65,94 @@ jobs:
       - name: Run Bandit
         run: |
           python -m pip install --upgrade pip bandit
-          bandit -r src/ -ll
+          bandit -r src/ scripts/ -ll
+
+  action:
+    name: GitHub Action & pre-commit hook
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install test tools
+        run: python -m pip install PyYAML==6.0.3 jsonschema==4.26.0 pre-commit==4.7.0
+
+      - name: Annotations from this repository's code
+        id: annotations
+        uses: ./
+        with:
+          path: tests/fixtures/action/low
+          version: local
+
+      - name: SARIF of an unsafe file
+        id: sarif
+        uses: ./
+        with:
+          path: tests/fixtures/action/insecure
+          version: local
+          format: summary
+          fail-on: none
+          sarif-file: results/compose-guard.sarif
+
+      - name: A finding at the threshold fails the step
+        id: gate
+        continue-on-error: true
+        uses: ./
+        with:
+          path: tests/fixtures/action/insecure
+          version: local
+          format: summary
+
+      - name: The published image
+        id: image
+        uses: ./
+        with:
+          path: tests/fixtures/action/clean
+          version: "1.9.1"
+          min-score: "100"
+          sarif-file: results/image.sarif
+
+      - name: Check the outputs and the SARIF reports
+        env:
+          ANNOTATED: ${{ steps.annotations.outputs.score }}
+          SCORE: ${{ steps.sarif.outputs.score }}
+          SARIF_FILE: ${{ steps.sarif.outputs.sarif-file }}
+          GATE: ${{ steps.gate.outcome }}
+          IMAGE_SCORE: ${{ steps.image.outputs.score }}
+          IMAGE_SARIF: ${{ steps.image.outputs.sarif-file }}
+        run: |
+          test "$ANNOTATED" = 97
+          test "$SCORE" = 8
+          test "$GATE" = failure
+          test "$IMAGE_SCORE" = 100
+          curl -sSfL https://raw.githubusercontent.com/oasis-tcs/sarif-spec/d428b42f8d4770c02cad2978d55b17252462eb2b/sarif-2.1/schema/sarif-schema-2.1.0.json -o /tmp/sarif.json
+          echo "c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682e  /tmp/sarif.json" | sha256sum -c -
+          python - <<'PY'
+          import json, os
+          import jsonschema
+
+          schema = json.load(open("/tmp/sarif.json", encoding="utf-8"))
+          for name, expected in (("SARIF_FILE", True), ("IMAGE_SARIF", False)):
+              report = json.load(open(os.environ[name], encoding="utf-8"))
+              jsonschema.validate(report, schema)
+              assert bool(report["runs"][0]["results"]) is expected, name
+          PY
+
+      - name: The pre-commit hook
+        run: |
+          pre-commit validate-manifest .pre-commit-hooks.yaml
+          pre-commit try-repo . compose-guard --verbose --files tests/fixtures/action/clean/compose.yml
+          if pre-commit try-repo . compose-guard --files tests/fixtures/action/insecure/compose.yml; then
+            echo "the hook passed an unsafe file"
+            exit 1
+          fi
 
   secret-scan:
     name: Secret Scan (Gitleaks)
@@ -86,7 +173,7 @@ jobs:
   container:
     name: Build & Publish Container (GHCR)
     runs-on: ubuntu-latest
-    needs: [test, lint, sast, secret-scan]
+    needs: [test, lint, sast, secret-scan, action]
     permissions:
       contents: read
       packages: write
