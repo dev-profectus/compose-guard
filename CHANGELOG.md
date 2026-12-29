@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- GitHub Action: inputs `path`, `baseline`, `sarif-file` and `version`, and outputs `score` and `sarif-file`. It runs the published image without network or capabilities.
+
+### Changed
+- The action's default `format` is `github` (annotations), no longer `markdown`; the job summary is written whatever the format. `target` still works, as the old name of `path`.
+- The action checks its inputs: a value it does not know, or a path outside the workspace, fails the step with exit 2.
+- The pre-commit hook checks the files named `compose*` or `docker-compose*`, with that case. A file such as `stack.compose.yml` is no longer picked up: set `files:` to keep it.
 
 ## [1.9.1] - 2026-12-29
 ### Security

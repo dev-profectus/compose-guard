@@ -59,6 +59,67 @@ Local files named by a top-level `include` are read and their services judged by
 
 ---
 
+## GitHub Action
+
+```yaml
+- uses: dev-profectus/compose-guard@634744bf0c02d0890bdc6f528e80c730ee76fc79
+  with:
+    path: .
+    fail-on: high
+    min-score: 85
+```
+
+Each finding becomes an annotation on the pull request. Check the repository out first; the runner must be Linux, and the step needs no permission beyond `contents: read`.
+
+| Input | Default | |
+| :--- | :--- | :--- |
+| `path` | `.` | Compose file or folder, inside the workspace (`target` is its old name) |
+| `fail-on` | `high` | `low`, `medium`, `high`, `critical` or `none` |
+| `min-score` | | Fail when a file scores below this (0-100) |
+| `format` | `github` | `text`, `json`, `sarif`, `markdown`, `html`, `summary` or `github` |
+| `baseline` | | Report only the findings that are not in this file |
+| `sarif-file` | | Also write a SARIF report there |
+| `version` | `1.9.1` | Release of `ghcr.io/dev-profectus/compose-guard`; `local` runs the code of the action (Python 3.11+ and PyYAML) |
+| `ignore` | | Rule IDs, comma-separated |
+| `step-summary` | `true` | Add the markdown report to the job summary |
+
+Outputs: `score` (the lowest among the files) and `sarif-file`. The image runs without network or capabilities and reads the workspace read-only.
+
+### SARIF in Code Scanning
+
+```yaml
+permissions:
+  contents: read
+  security-events: write   # only for the upload
+
+jobs:
+  compose-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dev-profectus/compose-guard@634744bf0c02d0890bdc6f528e80c730ee76fc79
+        with:
+          sarif-file: compose-guard.sarif
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: ${{ !cancelled() && hashFiles('compose-guard.sarif') != '' }}
+        with:
+          sarif_file: compose-guard.sarif
+```
+
+## pre-commit
+
+```yaml
+repos:
+  - repo: https://github.com/dev-profectus/compose-guard
+    rev: 634744bf0c02d0890bdc6f528e80c730ee76fc79
+    hooks:
+      - id: compose-guard
+```
+
+It checks the staged files named `compose*.yml` or `docker-compose*.yml` (or `.yaml`) and never changes them. It fails on `HIGH` and above; change that with `args: ["--fail-on", "medium"]`.
+
+---
+
 ## Quick Start
 
 ### Python CLI
@@ -83,7 +144,7 @@ compose-guard ./stacks --summary
 ```bash
 compose-guard docker-compose.yml --format github
 ```
-One workflow command per finding, so it appears on the run and on the changed files of a pull request: `CRITICAL` and `HIGH` as `::error`, `MEDIUM` as `::warning`, `LOW` as `::notice`. Text from the scanned file is escaped and cannot add commands. Run it from the repository root, so that the file paths match. GitHub shows at most 10 annotations of each level per step; the exit code counts every finding. Not in the published action or image yet: install from source.
+One workflow command per finding, so it appears on the run and on the changed files of a pull request: `CRITICAL` and `HIGH` as `::error`, `MEDIUM` as `::warning`, `LOW` as `::notice`. Text from the scanned file is escaped and cannot add commands. Run it from the repository root, so that the file paths match. GitHub shows at most 10 annotations of each level per step; the exit code counts every finding.
 
 ### Adopting it on an existing repository
 ```bash
@@ -116,7 +177,7 @@ Adds, only where the setting is missing:
 
 **Check that every service still starts.** A read-only root filesystem usually needs `tmpfs` or volumes for the paths the app writes to, some images need a capability back through `cap_add`, and the limits are starting values to tune.
 
-The rest of the file stays as written, comments included, and a second run changes nothing. A value you set is never changed, even a weak one (`read_only: false`), and the fixer says what it skipped and why: flow-style or anchored services, `extends`, merged or shared lists, resource limits when `deploy.resources.limits` exists (Compose rejects both), included files (pass them as targets) and `jobs`. Rules you ignore are not fixed. Symbolic links are refused, and each file is replaced atomically. Context lines of the diff that may hold a secret show as `[hidden: may hold a secret]`, so read the diff and apply it with `--write` rather than `git apply`. `--fix` exits 0, or 2 on an error, and cannot be combined with `--format`, `--fail-on`, `--min-score` or a baseline. Not in the published action or image yet: install from source.
+The rest of the file stays as written, comments included, and a second run changes nothing. A value you set is never changed, even a weak one (`read_only: false`), and the fixer says what it skipped and why: flow-style or anchored services, `extends`, merged or shared lists, resource limits when `deploy.resources.limits` exists (Compose rejects both), included files (pass them as targets) and `jobs`. Rules you ignore are not fixed. Symbolic links are refused, and each file is replaced atomically. Context lines of the diff that may hold a secret show as `[hidden: may hold a secret]`, so read the diff and apply it with `--write` rather than `git apply`. `--fix` exits 0, or 2 on an error, and cannot be combined with `--format`, `--fail-on`, `--min-score` or a baseline.
 
 ### GitHub Actions Step Summary
 ```bash
@@ -171,16 +232,6 @@ ignore_services:
     - CG002
 fail_on: high
 min_score: 85
-```
-
-### Reusable GitHub Action
-```yaml
-- uses: dev-profectus/compose-guard@v1.9.1
-  with:
-    target: scripts
-    format: markdown
-    fail-on: high
-    min-score: 85
 ```
 
 ---
