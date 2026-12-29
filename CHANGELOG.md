@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.9.1] - 2026-12-29
 ### Security
 Findings of the 2026-12-29 review in [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
 - **G9:** the diff of `--fix` could show environment values that come from a `<<:` merge or end with a colon. They are hidden like the others.

@@ -21,7 +21,8 @@ In G1 to G5 the scanned file scored 100/100 with the dangerous setting in place.
 | G8 | P3 | A hostile file stopped the scan with a crash, or took very long | Clean error, bounded depth and size |
 
 A second review on 2026-12-29 covered what 1.8.0 and 1.9.0 added: `--fix`, `--write`, `include` and the rules CG036 and CG037. **Version 1.9.0
-is affected by G9 to G11**, and 1.8.0 by G10 and G11.
+is affected by G9 to G11**, and 1.8.0 by G10 and G11. All of them are fixed in 1.9.1, each with a
+test that fails without the fix.
 
 | Id | Severity | Finding | Fix |
 | :- | :------: | :------ | :-- |
