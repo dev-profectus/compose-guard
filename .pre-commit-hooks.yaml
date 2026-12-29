@@ -3,6 +3,5 @@
   description: Audit docker-compose YAML files against CIS Docker Benchmark & CWE rules (CG001-CG037).
   entry: compose-guard
   language: python
-  files: (?i).*compose.*\.(ya?ml)$
-  exclude: (^|/)\.compose-guard\.ya?ml$
+  files: (^|/)((docker-)?compose.*\.ya?ml)$
   args: ["--fail-on", "high"]
