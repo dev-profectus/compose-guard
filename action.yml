@@ -32,7 +32,7 @@ inputs:
   version:
     description: "Release of the GHCR image to run, or 'local' for the code of this action (needs PyYAML)"
     required: false
-    default: "1.9.1"
+    default: "1.10.0"
   ignore:
     description: "Comma-separated rule IDs to ignore"
     required: false

@@ -80,7 +80,7 @@ def read_settings(env: dict[str, str], root: Path) -> Settings:
         raise InputError(f"ignore must be a list of rule IDs such as CG002,CG009: {ignore!r}")
     version = _value(env, "version")
     if not re.fullmatch(r"local|[0-9]+\.[0-9]+\.[0-9]+", version):
-        raise InputError(f"version must be 'local' or a release such as 1.9.1: {version!r}")
+        raise InputError(f"version must be 'local' or a release such as 1.10.0: {version!r}")
     step_summary = _value(env, "step-summary", "true").lower()
     if step_summary not in ("true", "false"):
         raise InputError(f"step-summary must be true or false: {step_summary!r}")

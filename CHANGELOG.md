@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.10.0] - 2026-12-29
 ### Added
 - GitHub Action: inputs `path`, `baseline`, `sarif-file` and `version`, and outputs `score` and `sarif-file`. It runs the published image without network or capabilities.
 

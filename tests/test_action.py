@@ -160,7 +160,7 @@ def test_shell_text_in_an_input_runs_nothing(workspace: Path) -> None:
 
 
 def test_the_published_image_runs_without_network_or_rights(workspace: Path) -> None:
-    env = _env(workspace, path="clean", version="1.9.1", min_score="90", ignore="CG002, CG009")
+    env = _env(workspace, path="clean", version=__version__, min_score="90", ignore="CG002, CG009")
     settings = action.read_settings(env, workspace)
     start, _ = action.command(settings, workspace, env)
 

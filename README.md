@@ -62,7 +62,7 @@ Local files named by a top-level `include` are read and their services judged by
 ## GitHub Action
 
 ```yaml
-- uses: dev-profectus/compose-guard@634744bf0c02d0890bdc6f528e80c730ee76fc79
+- uses: dev-profectus/compose-guard@v1.10.0
   with:
     path: .
     fail-on: high
@@ -79,7 +79,7 @@ Each finding becomes an annotation on the pull request. Check the repository out
 | `format` | `github` | `text`, `json`, `sarif`, `markdown`, `html`, `summary` or `github` |
 | `baseline` | | Report only the findings that are not in this file |
 | `sarif-file` | | Also write a SARIF report there |
-| `version` | `1.9.1` | Release of `ghcr.io/dev-profectus/compose-guard`; `local` runs the code of the action (Python 3.11+ and PyYAML) |
+| `version` | `1.10.0` | Release of `ghcr.io/dev-profectus/compose-guard`; `local` runs the code of the action (Python 3.11+ and PyYAML) |
 | `ignore` | | Rule IDs, comma-separated |
 | `step-summary` | `true` | Add the markdown report to the job summary |
 
@@ -97,7 +97,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dev-profectus/compose-guard@634744bf0c02d0890bdc6f528e80c730ee76fc79
+      - uses: dev-profectus/compose-guard@v1.10.0
         with:
           sarif-file: compose-guard.sarif
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
@@ -111,7 +111,7 @@ jobs:
 ```yaml
 repos:
   - repo: https://github.com/dev-profectus/compose-guard
-    rev: 634744bf0c02d0890bdc6f528e80c730ee76fc79
+    rev: v1.10.0
     hooks:
       - id: compose-guard
 ```
