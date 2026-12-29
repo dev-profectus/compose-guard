@@ -5,59 +5,72 @@ branding:
   color: "blue"
 
 inputs:
-  target:
-    description: "Compose file or directory to scan"
+  path:
+    description: "Compose file or directory to scan, relative to the workspace"
     required: false
     default: "."
-  format:
-    description: "Output format (text, json, sarif, markdown, html, summary)"
-    required: false
-    default: "markdown"
-  ignore:
-    description: "Comma-separated global rule IDs to ignore"
-    required: false
-    default: ""
   fail-on:
-    description: "Minimum severity to fail CI (low, medium, high, critical, none)"
+    description: "Minimum severity that fails the step: low, medium, high, critical or none"
     required: false
     default: "high"
   min-score:
-    description: "Optional minimum 0-100 security score"
+    description: "Fail when a file scores below this (0-100)"
+    required: false
+    default: ""
+  format:
+    description: "text, json, sarif, markdown, html, summary or github (annotations)"
+    required: false
+    default: "github"
+  baseline:
+    description: "Baseline file: report and fail only on findings that are not in it"
+    required: false
+    default: ""
+  sarif-file:
+    description: "Also write a SARIF 2.1.0 report to this path, relative to the workspace"
+    required: false
+    default: ""
+  version:
+    description: "Release of the GHCR image to run, or 'local' for the code of this action (needs PyYAML)"
+    required: false
+    default: "1.9.1"
+  ignore:
+    description: "Comma-separated rule IDs to ignore"
     required: false
     default: ""
   step-summary:
-    description: "Write markdown report to GitHub Job Summary"
+    description: "Add a markdown report to the job summary"
     required: false
     default: "true"
+  target:
+    description: "Old name of path, kept for existing workflows"
+    required: false
+    default: ""
+
+outputs:
+  score:
+    description: "Lowest score among the scanned files (0-100)"
+    value: ${{ steps.scan.outputs.score }}
+  sarif-file:
+    description: "Path of the SARIF report, when sarif-file was given"
+    value: ${{ steps.scan.outputs.sarif-file }}
 
 runs:
   using: "composite"
   steps:
-    - name: Run compose-guard container
+    - name: Run compose-guard
+      id: scan
       shell: bash
       # Through the environment, never pasted into the script: an input may hold text that
       # somebody else wrote, such as the branch name of a pull request.
       env:
+        INPUT_PATH: ${{ inputs.path }}
         INPUT_TARGET: ${{ inputs.target }}
-        INPUT_FORMAT: ${{ inputs.format }}
-        INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_MIN_SCORE: ${{ inputs.min-score }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_STEP_SUMMARY: ${{ inputs.step-summary }}
-      run: |
-        ARGS=("/scan/$INPUT_TARGET" "--format" "$INPUT_FORMAT" "--fail-on" "$INPUT_FAIL_ON")
-        if [ -n "$INPUT_IGNORE" ]; then
-          ARGS+=("--ignore=$INPUT_IGNORE")
-        fi
-        if [ -n "$INPUT_MIN_SCORE" ]; then
-          ARGS+=("--min-score=$INPUT_MIN_SCORE")
-        fi
-        set +e
-        OUTPUT=$(docker run --rm -v "$GITHUB_WORKSPACE:/scan:ro" ghcr.io/dev-profectus/compose-guard:1.9.1 "${ARGS[@]}")
-        RC=$?
-        set -e
-        printf '%s\n' "$OUTPUT"
-        if [ "$INPUT_STEP_SUMMARY" = "true" ] && [ "$INPUT_FORMAT" = "markdown" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-          printf '%s\n' "$OUTPUT" >> "$GITHUB_STEP_SUMMARY"
-        fi
-        exit "$RC"
+      run: python3 -I "$GITHUB_ACTION_PATH/scripts/action.py"

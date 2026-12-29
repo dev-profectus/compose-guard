@@ -52,7 +52,7 @@ def test_version_is_consistent_across_package_and_action() -> None:
     action = (REPO_ROOT / "action.yml").read_text(encoding="utf-8")
     assert __version__ == "1.9.1"
     assert pyproject["project"]["version"] == __version__
-    assert f"ghcr.io/dev-profectus/compose-guard:{__version__}" in action
+    assert f'default: "{__version__}"' in action
 
 
 # --- #2 multiple targets (pre-commit) --------------------------------------------------
