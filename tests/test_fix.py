@@ -216,6 +216,28 @@ def test_the_diff_does_not_print_secrets(
         assert value not in out
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Merged into 'environment' from somewhere else in the file.
+        "x-env: &env\n  GREETING: other-value\nservices:\n  web:\n    image: nginx\n"
+        "    environment:\n      <<: *env\n",
+        "services:\n  web:\n    image: nginx\n    environment:\n      - GREETING=other-value:\n",
+        "services:\n  web:\n    image: nginx\n    environment:\n      GREETING: >-\n"
+        "        other-value:\n  db:\n    image: postgres\n",
+    ],
+    ids=["merge-key", "ends-with-colon", "folded"],
+)
+def test_the_diff_hides_an_environment_however_it_is_written(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
+    assert main([str(_write(tmp_path, text)), "--fix"]) == 0
+
+    out = capsys.readouterr().out
+    assert "+    read_only: true" in out
+    assert "other-value" not in out
+
+
 def test_the_diff_cannot_drive_the_ci_log(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

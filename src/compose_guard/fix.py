@@ -52,6 +52,8 @@ _ALTERNATIVES: dict[str, tuple[tuple[str, ...], ...]] = {
     "pids_limit": (_DEPLOY_LIMITS,),
     "cpus": (_DEPLOY_LIMITS, ("cpu_quota",)),
 }
+# A line that only opens a block, such as "secrets:".
+_KEY_RE = re.compile(r"[\w.-]+:")
 _BOMS = (
     (codecs.BOM_UTF32_LE, "utf-32-le"),
     (codecs.BOM_UTF32_BE, "utf-32-be"),
@@ -317,24 +319,25 @@ def _printable(line: str) -> str:
 
 
 def _environment_lines(text: str) -> set[str]:
-    """The lines that write an 'environment' block, wherever it is in the file."""
+    """The lines that write an 'environment', wherever its parts (anchors, merges) are."""
     lines: set[str] = set()
-    stack = [yaml.compose(text, Loader=ComposeLoader)]
-    seen: set[int] = set()
+    stack = [(yaml.compose(text, Loader=ComposeLoader), False)]
+    seen: set[tuple[int, bool]] = set()
     while stack:
-        node = stack.pop()
-        if id(node) in seen:
+        node, inside = stack.pop()
+        if (id(node), inside) in seen:
             continue
-        seen.add(id(node))
+        seen.add((id(node), inside))
+        if inside:
+            start = node.start_mark.index - node.start_mark.column
+            block = text[start : node.end_mark.index]
+            lines.update(line.strip() for line in block.splitlines())
         if isinstance(node, yaml.SequenceNode):
-            stack.extend(node.value)
+            stack.extend((item, inside) for item in node.value)
         elif isinstance(node, yaml.MappingNode):
             for key, value in node.value:
-                if getattr(key, "value", None) == "environment":
-                    start = value.start_mark.index - value.start_mark.column
-                    block = text[start : value.end_mark.index]
-                    lines.update(line.strip() for line in block.splitlines())
-                stack.append(value)
+                named = getattr(key, "value", None) == "environment"
+                stack.append((value, inside or named))
     return lines - {""}
 
 
@@ -342,7 +345,8 @@ def _masked(line: str, environment: set[str]) -> str:
     """Hide a context line that may hold a secret: the diff ends up in terminals and CI logs."""
     body = line[1:]
     content = body.strip()
-    if not line.startswith(" ") or content.endswith(":"):
+    a_key = _KEY_RE.fullmatch(content) and content not in environment
+    if not line.startswith(" ") or a_key:
         return line
     if content in environment or SENSITIVE_ENV_RE.search(content) or _has_url_password(content):
         indent = body[: len(body) - len(body.lstrip())]
