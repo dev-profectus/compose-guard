@@ -20,6 +20,15 @@ In G1 to G5 the scanned file scored 100/100 with the dangerous setting in place.
 | G7 | P3 | A service name could forge lines of the text report | Unprintable characters are removed |
 | G8 | P3 | A hostile file stopped the scan with a crash, or took very long | Clean error, bounded depth and size |
 
+A second review on 2026-12-29 covered what 1.8.0 and 1.9.0 added: `--fix`, `--write`, `include` and the rules CG036 and CG037. **Version 1.9.0
+is affected by G9 to G11**, and 1.8.0 by G10 and G11.
+
+| Id | Severity | Finding | Fix |
+| :- | :------: | :------ | :-- |
+| G9 | P2 | The diff of `--fix` could print environment values | Every way of writing them is hidden |
+| G10 | P3 | Including the project folder itself crashed the scan | Reported by CG034 |
+| G11 | P3 | `network_mode: default` was not recognised as `docker0` | CG037 reports it too |
+
 ## Findings
 
 ### G1 · P1 · A default value hid any setting from the rules
@@ -70,8 +79,28 @@ In G1 to G5 the scanned file scored 100/100 with the dangerous setting in place.
   older than 6.0.4) and very long values took time out of proportion to the size of the file.
 - **Fix:** all of them end in a clean error with exit code 2, long values are split in linear time, and PyYAML 6.0.4 is required.
 
+### G9 · P2 · The diff of `--fix` could print environment values
+- **Where:** `src/compose_guard/fix.py`.
+- **Effect:** context lines of the diff that belong to an `environment` are hidden, because the diff ends up in terminals and CI logs. Values
+  merged from another part of the file (`<<: *name`) and values that end with a colon were shown. Names that look like a secret were
+  hidden in the first case, not in the second.
+- **Fix:** the lines are found through merges and anchors, and only a line that is just a key is always shown.
+
+### G10 · P3 · Including the project folder itself crashed the scan
+- **Where:** `src/compose_guard/includes.py`.
+- **Effect:** `include: ["."]` or `["sub/.."]` ended in a Python traceback, without a report for any file of the run.
+- **Fix:** it is an include that cannot be followed, reported by CG034 like the others.
+
+### G11 · P3 · `network_mode: default` was not recognised as `docker0`
+- **Where:** `src/compose_guard/rules/exposure.py`.
+- **Effect:** for the engine `default` is the shared bridge network, so writing that instead of `bridge` avoided CG037.
+- **Fix:** both names count.
+
 ## Checked, without findings
 
+- `--write`: links, junctions that leave the folder, files changed meanwhile and failed writes leave the file as it was. A second run
+  changes nothing, comments and anchors survive, and a patch that would change any other setting is refused.
+- `include`: paths outside the project, network paths, links, cycles and limits on depth, number and size.
 - Loading a file runs no code: the loader is a subclass of PyYAML's `SafeLoader`. Alias bombs and duplicate keys were already refused.
 - The HTML, Markdown and SARIF reports escape the values that come from the scanned file.
 

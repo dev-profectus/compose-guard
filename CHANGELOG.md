@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+### Security
+Findings of the 2026-12-29 review in [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+- **G9:** the diff of `--fix` could show environment values that come from a `<<:` merge or end with a colon. They are hidden like the others.
+- **G10:** an `include` of the project folder itself (`.`) ended in a traceback; it is reported by CG034.
+- **G11:** CG037 also reports `network_mode: default`, the other name of the same `docker0` network. **A file that passed before may now fail.**
 
 ## [1.9.0] - 2026-12-27
 ### Added
